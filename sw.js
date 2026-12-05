@@ -1,12 +1,12 @@
 // Service worker: makes the app shell load fast and open even on a weak connection.
 // Network first (so updates appear immediately), cache as fallback. API calls are never cached.
-const CACHE = 'dsm-v1';
+const CACHE = 'dsm-v2';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'backend/Code.js',
-  'js/app.js', 'js/api.js', 'js/config.js', 'js/format.js', 'js/i18n.js', 'js/router.js', 'js/store.js', 'js/ui.js',
+  'js/app.js', 'js/api.js', 'js/config.js', 'js/format.js', 'js/i18n.js', 'js/router.js', 'js/store.js', 'js/ui.js', 'js/xlsx.js',
   'js/i18n/en.js', 'js/i18n/si.js', 'js/i18n/ta.js',
   'js/pages/common.js', 'js/pages/auth.js', 'js/pages/dashboard.js', 'js/pages/students.js', 'js/pages/attendance.js',
-  'js/pages/exams.js', 'js/pages/events.js', 'js/pages/prefects.js', 'js/pages/settings.js'
+  'js/pages/exams.js', 'js/pages/events.js', 'js/pages/prefects.js', 'js/pages/settings.js', 'js/pages/import.js'
 ];
 
 self.addEventListener('install', (e) => {

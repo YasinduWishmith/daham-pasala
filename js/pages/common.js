@@ -54,15 +54,27 @@ export function pickStudents({ multi = true, exclude = new Set(), grades = [], t
   const chosen = new Set();
   let q = '';
   let g = grades.length === 1 ? grades[0] : '';
+  let visible = {}; // grade -> regNos currently shown, for "select all in grade"
+  const item = (s) => html`<label class="list-item" style="cursor:pointer">
+      <input type="${multi ? 'checkbox' : 'radio'}" name="pick" value="${s.regNo}" ${chosen.has(s.regNo) ? raw('checked') : ''} style="width:22px;height:22px;accent-color:var(--primary)">
+      ${studentAvatar(s)}<div class="main"><div class="title">${s.fullName}</div><div class="sub">${s.regNo} · ${s.grade}</div></div></label>`;
+  const groupHead = (grade) => {
+    const ids = visible[grade];
+    const allOn = ids.every((r) => chosen.has(r));
+    return html`<div class="pick-group" data-group="${grade}"><span class="grow">${grade} <span class="muted">(${ids.length})</span></span>
+      <button class="btn small ${allOn ? 'outline' : 'primary'}" type="button" data-all="${grade}">${allOn ? t('picker.clearGrade') : t('picker.selectAllGrade', { n: ids.length })}</button></div>`;
+  };
   const rows = () => {
     const ql = q.toLowerCase();
     const list = all.filter((s) => (!g || s.grade === g) && (!grades.length || grades.includes(s.grade)) &&
       (!ql || s.fullName.toLowerCase().includes(ql) || s.regNo.toLowerCase().includes(ql)))
-      .sort((a, b) => a.fullName.localeCompare(b.fullName)).slice(0, 200);
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
+    visible = {};
     if (!list.length) return html`<div class="empty small">${t('students.noMatch')}</div>`;
-    return html`${list.map((s) => html`<label class="list-item" style="cursor:pointer">
-      <input type="${multi ? 'checkbox' : 'radio'}" name="pick" value="${s.regNo}" ${chosen.has(s.regNo) ? raw('checked') : ''} style="width:22px;height:22px;accent-color:var(--primary)">
-      ${studentAvatar(s)}<div class="main"><div class="title">${s.fullName}</div><div class="sub">${s.regNo} · ${s.grade}</div></div></label>`)}`;
+    if (!multi) return html`${list.slice(0, 300).map(item)}`;
+    list.forEach((s) => { (visible[s.grade] = visible[s.grade] || []).push(s.regNo); });
+    const order = gradeList.filter((x) => visible[x]).concat(Object.keys(visible).filter((x) => !gradeList.includes(x)));
+    return html`${order.map((grade) => html`<div class="pick-section">${groupHead(grade)}${list.filter((s) => s.grade === grade).map(item)}</div>`)}`;
   };
   return modal({
     title: title || t('picker.title'),
@@ -81,11 +93,28 @@ export function pickStudents({ multi = true, exclude = new Set(), grades = [], t
       const upd = () => { n.textContent = chosen.size ? `(${chosen.size})` : ''; };
       m.querySelector('[data-q]').addEventListener('input', (e) => { q = e.target.value; box.innerHTML = String(rows()); });
       m.querySelector('[data-g]').addEventListener('change', (e) => { g = e.target.value; box.innerHTML = String(rows()); });
+      const refreshHead = (grade) => {
+        const head = box.querySelector(`.pick-group[data-group="${CSS.escape(grade)}"]`);
+        if (head) head.outerHTML = String(groupHead(grade));
+      };
       box.addEventListener('change', (e) => {
         if (!multi) chosen.clear();
         if (e.target.checked) chosen.add(e.target.value); else chosen.delete(e.target.value);
         upd();
-        if (!multi) close([...chosen]);
+        if (!multi) { close([...chosen]); return; }
+        const s = all.find((x) => x.regNo === e.target.value);
+        if (s) refreshHead(s.grade);
+      });
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-all]');
+        if (!b) return;
+        const grade = b.dataset.all;
+        const ids = visible[grade] || [];
+        const allOn = ids.every((r) => chosen.has(r));
+        ids.forEach((r) => (allOn ? chosen.delete(r) : chosen.add(r)));
+        b.closest('.pick-section').querySelectorAll('input[name=pick]').forEach((c) => { c.checked = !allOn; });
+        refreshHead(grade);
+        upd();
       });
       m.querySelector('[data-ok]').addEventListener('click', () => close([...chosen]));
     }

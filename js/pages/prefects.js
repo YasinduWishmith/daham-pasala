@@ -54,9 +54,12 @@ export async function page({ root, query }) {
       return;
     }
     if (e.target.closest('[data-appoint]')) {
-      const regs = await pickStudents({ multi: false, title: t('prefects.chooseStudent') });
+      const regs = await pickStudents({ multi: true, title: t('prefects.chooseStudents') });
       if (!regs || !regs.length) return;
-      if (await prefectDialog({ regNo: regs[0], role: '', startDate: todayIso(), endDate: '', notes: '' })) { show = 'current'; $('input[value=current]', root).checked = true; draw(); }
+      const changed = regs.length === 1
+        ? await prefectDialog({ regNo: regs[0], role: '', startDate: todayIso(), endDate: '', notes: '' })
+        : await bulkDialog(regs);
+      if (changed) { show = 'current'; $('input[value=current]', root).checked = true; draw(); }
     }
   });
 
@@ -66,6 +69,42 @@ export async function page({ root, query }) {
     setQuery({});
     if (await prefectDialog({ regNo: appoint, role: '', startDate: todayIso(), endDate: '', notes: '' })) draw();
   }
+}
+
+/** Appoint several students to the same position at once. Resolves true when any were added. */
+function bulkDialog(regNos) {
+  const list = regNos.map((r) => store.student(r)).filter(Boolean);
+  return modal({
+    title: t('prefects.appointMany', { n: list.length }),
+    body: html`<div class="chips mb" style="max-height:120px;overflow:auto">${list.map((s) => html`<span class="chip">${s.fullName} <span class="muted">· ${s.grade}</span></span>`)}</div>
+      <form novalidate data-pf>${summaryBox()}
+        ${field({ name: 'role', type: 'select', label: t('prefects.role'), value: '', required: true, placeholder: t('common.choose'), options: PREFECT_ROLES.map((r) => ({ value: r, label: tc('role', r) })) })}
+        <div class="grid-2">
+          ${field({ name: 'startDate', type: 'date', label: t('prefects.start'), value: todayIso(), required: true })}
+          ${field({ name: 'endDate', type: 'date', label: t('prefects.end'), value: '', hint: t('prefects.endHint') })}
+        </div>
+        ${field({ name: 'notes', type: 'textarea', label: t('students.notes'), value: '', attrs: 'maxlength="300"' })}
+        <p class="hint">${t('prefects.bulkHint')}</p>
+      </form>`,
+    foot: html`<button class="btn outline" type="button" data-close>${t('common.cancel')}</button>
+      <button class="btn primary" type="button" data-ok>${t('prefects.appointN', { n: list.length })}</button>`,
+    onMount: (m, close) => {
+      const form = $('[data-pf]', m);
+      $('[data-ok]', m).addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+        const v = formData(form);
+        const clean = window.cleanPrefect_({ ...v, regNo: list[0].regNo });
+        const errs = window.validatePrefect_(clean);
+        if (showErrors(form, errs)) return;
+        try {
+          const res = await api('appointPrefects', { regNos: list.map((s) => s.regNo), role: clean.role, startDate: clean.startDate, endDate: clean.endDate, notes: clean.notes });
+          res.prefects.forEach((p) => store.upsert('prefects', 'prefectId', p));
+          const skipped = (res.skipped || []).length;
+          toast(t('prefects.appointedN', { n: res.prefects.length }) + (skipped ? ' ' + t('prefects.skippedN', { n: skipped }) : ''), res.prefects.length ? 'success' : 'info');
+          close(res.prefects.length > 0);
+        } catch (err) { handleError(err, form); }
+      }));
+    }
+  });
 }
 
 /** Create / edit / end / delete a prefect appointment. Resolves true when something changed. */

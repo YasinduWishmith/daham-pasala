@@ -10,7 +10,7 @@
  * So nothing at the top level may call a Google service.
  */
 
-var APP_VERSION = '1.0.0';
+var APP_VERSION = '1.1.0';
 var SESSION_DAYS = 30;
 var MAX_LOGIN_FAILS = 5;
 var LOCK_MS = 25000;
@@ -86,6 +86,7 @@ var PRIVATE_ACTIONS_ = {
   exportXlsx: apiExportXlsx_,
   shareSheet: apiShareSheet_,
   saveStudent: apiSaveStudent_,
+  importStudents: apiImportStudents_,
   deleteStudent: apiDeleteStudent_,
   moveStudents: apiMoveStudents_,
   studentHistory: apiStudentHistory_,
@@ -102,6 +103,7 @@ var PRIVATE_ACTIONS_ = {
   getEventMarks: apiGetEventMarks_,
   saveEventMarks: apiSaveEventMarks_,
   savePrefect: apiSavePrefect_,
+  appointPrefects: apiAppointPrefects_,
   deletePrefect: apiDeletePrefect_
 };
 
@@ -892,6 +894,54 @@ function apiSaveStudent_(ctx, d) {
   return { student: s };
 }
 
+var MAX_IMPORT = 1000;
+
+/**
+ * Adds many students at once (from the Excel template). All-or-nothing: when any row is invalid nothing
+ * is saved and the errors come back as fields named "<row>.<field>" (row = the row number in the file).
+ */
+function apiImportStudents_(ctx, d) {
+  var ss = ctx.ss;
+  var settings = getSettings_(ss);
+  var list = Array.isArray(d.students) ? d.students : [];
+  if (!list.length) failFields_({ students: 'LIST_REQUIRED' });
+  if (list.length > MAX_IMPORT) failFields_({ students: 'TOO_MANY_ROWS' });
+  var students = loadObjs_(ss, 'Students');
+  var gh = loadObjs_(ss, 'GradeHistory');
+  var existing = {};
+  students.forEach(function (s) { existing[s.regNo] = true; });
+  var seen = {};
+  var e = {};
+  var added = [];
+  var now = nowIso_();
+  var today = today_();
+  list.forEach(function (raw, i) {
+    var row = Number(raw && raw.row) || i + 2;
+    var s = cleanStudent_(raw);
+    s.status = 'Active';
+    var errs = validateStudent_(s, settings);
+    if (!errs.regNo) {
+      if (existing[s.regNo]) errs.regNo = 'REGNO_EXISTS';
+      else if (seen[s.regNo]) errs.regNo = 'REGNO_DUPLICATE_FILE';
+    }
+    seen[s.regNo] = true;
+    Object.keys(errs).forEach(function (k) { e[row + '.' + k] = errs[k]; });
+    if (hasKeys_(errs)) return;
+    s.admissionDate = s.admissionDate || today;
+    s.createdAt = now;
+    s.updatedAt = now;
+    added.push(s);
+  });
+  if (hasKeys_(e)) failFields_(e);
+  added.forEach(function (s) {
+    students.push(s);
+    changeGrade_(gh, s.regNo, s.grade, s.admissionDate);
+  });
+  saveObjs_(ss, 'Students', students);
+  saveObjs_(ss, 'GradeHistory', gh);
+  return { added: added.length, students: added };
+}
+
 function apiDeleteStudent_(ctx, d) {
   var ss = ctx.ss;
   var regNo = str_(d.regNo, 20).toUpperCase();
@@ -1333,6 +1383,34 @@ function apiSavePrefect_(ctx, d) {
   }
   saveObjs_(ss, 'Prefects', all);
   return { prefect: x };
+}
+
+/** Appoints many students to the same position at once. Students already holding it are skipped. */
+function apiAppointPrefects_(ctx, d) {
+  var ss = ctx.ss;
+  var regNos = (Array.isArray(d.regNos) ? d.regNos : []).map(function (r) { return str_(r, 20).toUpperCase(); });
+  if (!regNos.length) failFields_({ regNos: 'LIST_REQUIRED' });
+  var base = cleanPrefect_({ regNo: regNos[0], role: d.role, startDate: d.startDate, endDate: d.endDate, notes: d.notes });
+  var e = validatePrefect_(base);
+  if (hasKeys_(e)) failFields_(e);
+  var known = {};
+  loadObjs_(ss, 'Students').forEach(function (s) { known[s.regNo] = true; });
+  var all = loadObjs_(ss, 'Prefects');
+  var added = [];
+  var skipped = [];
+  var seen = {};
+  regNos.forEach(function (r) {
+    if (!known[r]) fail_('STUDENT_NOT_FOUND');
+    if (seen[r]) return;
+    seen[r] = true;
+    var active = all.some(function (p) { return p.regNo === r && p.role === base.role && !p.endDate; });
+    if (active && !base.endDate) { skipped.push(r); return; }
+    var p = { prefectId: newId_('P'), regNo: r, role: base.role, startDate: base.startDate, endDate: base.endDate, notes: base.notes };
+    all.push(p);
+    added.push(p);
+  });
+  if (added.length) saveObjs_(ss, 'Prefects', all);
+  return { prefects: added, skipped: skipped };
 }
 
 function apiDeletePrefect_(ctx, d) {

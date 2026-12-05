@@ -4,10 +4,11 @@ A free, mobile-first website for Dhamma schools (දහම් පාසල් / 
 
 - Register a school (username, password, working days, grades, subjects)
 - Student register with guardian details, filters, CSV export
+- **Bulk import from Excel**: download a template, fill it in, upload it, check the preview, import up to 1000 students at once
 - Attendance per grade per working day, monthly reports
 - Exams per grade with marks entry, ranks and averages
-- Events (debates, talent shows, meditation, prefect programs…) with participant marks / places
-- Prefect appointments with periods
+- Events (debates, talent shows, meditation, prefect programs…) with participant marks / places; add a whole grade at once
+- Prefect appointments with periods; appoint many students (e.g. a whole grade) to one position at once
 - Full student history: grades, attendance, marks, events, prefect periods
 - Each school's data lives in **its own spreadsheet** (Google Sheet), downloadable as **Excel (.xlsx)**
 
@@ -85,6 +86,24 @@ npm start
 ```
 
 Then open <http://localhost:5173>. (Needs Node.js; it just serves the static files.)
+
+## Importing students from Excel
+
+**Students → ⬆ (Import from Excel)**, or the *Import from Excel* button when the list is empty.
+
+1. **Download template** – an `.xlsx` with a *Students* sheet (headings in the current language, `*` = required, cells
+   formatted as text so phone numbers keep their leading 0) and a *How to fill* sheet listing the school's grades,
+   genders, relationships and an example row.
+2. Fill one student per row in Excel, Google Sheets or a phone app. Dates as `YYYY-MM-DD` or `DD/MM/YYYY`
+   (real Excel dates also work). Gender, relationship and grade can be typed in any of the three languages;
+   a grade can also be just its number (`5` → `Grade 5`) when that is unambiguous.
+3. **Upload** the file (`.xlsx`, `.xls` or `.csv`). The preview shows every row with errors (row number, field and
+   reason in the selected language) – missing fields, bad phone numbers, unknown grades, registration numbers that
+   already exist or appear twice in the file. Rows without errors can be imported right away; fix the rest and upload
+   again.
+
+The server checks everything again and saves all rows in one go (all or nothing). The template is built in the
+browser with [SheetJS](https://sheetjs.com), loaded from cdnjs the first time it is needed.
 
 ## Tests
 

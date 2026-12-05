@@ -1,25 +1,17 @@
 // Demo mode: runs backend/Code.js (already loaded as a global script) against an
 // in-browser mock of Google Sheets that is saved in localStorage.
 import { installGasMock } from './gas-mock.js';
+import { loadXlsx, xlsxLoaded } from '../xlsx.js';
 
 let storage = null;
 try { storage = window.localStorage; } catch (e) { /* private mode: memory only */ }
 const mock = installGasMock({ storage });
 
-let xlsxLib = null;
-function loadXlsx() {
-  if (xlsxLib) return Promise.resolve(xlsxLib);
-  return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-    s.onload = () => { xlsxLib = window.XLSX; resolve(xlsxLib); };
-    s.onerror = () => reject(new Error('xlsx load failed'));
-    document.head.appendChild(s);
-  });
-}
+
 
 // In demo mode the "spreadsheet" lives in localStorage, so build the .xlsx in the browser.
 window.exportSpreadsheetXlsx_ = function (ss) {
+  const xlsxLib = xlsxLoaded();
   if (!xlsxLib) throw new window.AppError('EXPORT_FAILED');
   const wb = xlsxLib.utils.book_new();
   mock.sheetsOf(ss.getId()).forEach((sh) => {

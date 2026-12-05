@@ -100,6 +100,7 @@ export async function listPage({ root, query }) {
   root.innerHTML = String(html`
     <div class="page-head"><h1>${t('students.title')}</h1>
       <button class="btn outline small" type="button" data-select>${icon('checkSquare')}${t('students.select')}</button>
+      <a class="icon-btn" href="#/students/import" aria-label="${t('import.fromExcel')}" title="${t('import.fromExcel')}">${icon('upload')}</a>
       <button class="icon-btn" type="button" data-csv aria-label="${t('students.downloadCsv')}" title="${t('students.downloadCsv')}">${icon('download')}</button>
     </div>
     <div class="searchbar">
@@ -135,7 +136,9 @@ export async function listPage({ root, query }) {
     $('[data-count]', root).textContent = t('students.count', { n: num(current.length), total: num(d.students.length) });
     $$('[data-grade]', root).forEach((b) => b.classList.toggle('on', b.dataset.grade === f.grade));
     if (!d.students.length) {
-      listEl.innerHTML = String(emptyState('users', t('students.emptyAll'), html`<a class="btn primary" href="#/students/new">${icon('plus')}${t('students.add')}</a>`));
+      listEl.innerHTML = String(emptyState('users', t('students.emptyAll'), html`<div class="row" style="justify-content:center;flex-wrap:wrap">
+        <a class="btn primary" href="#/students/new">${icon('plus')}${t('students.add')}</a>
+        <a class="btn outline" href="#/students/import">${icon('upload')}${t('import.fromExcel')}</a></div>`));
       return;
     }
     if (!current.length) {

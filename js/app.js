@@ -12,6 +12,7 @@ import * as exams from './pages/exams.js';
 import * as events from './pages/events.js';
 import * as prefects from './pages/prefects.js';
 import * as settings from './pages/settings.js';
+import * as importPage from './pages/import.js';
 
 const view = document.getElementById('view');
 const tabbar = document.getElementById('tabbar');
@@ -25,6 +26,7 @@ route('/register', auth.registerPage, { public: true });
 route('/', dashboard.page, { tab: 'home' });
 route('/students', students.listPage, { tab: 'students' });
 route('/students/new', students.formPage, { tab: 'students' });
+route('/students/import', importPage.page, { tab: 'students', refreshable: false });
 route('/students/:regNo/edit', students.formPage, { tab: 'students' });
 route('/students/:regNo', students.profilePage, { tab: 'students' });
 route('/attendance', attendance.takePage, { tab: 'attendance' });

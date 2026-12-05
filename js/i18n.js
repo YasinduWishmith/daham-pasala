@@ -50,6 +50,11 @@ export function t(key, vars) {
   return s;
 }
 
+/** All translations of a key (every language), used to recognise values typed in any language. */
+export function allTranslations(key) {
+  return Object.values(DICTS).map((d) => d[key]).filter((v) => typeof v === 'string');
+}
+
 /** Translate a data code (e.g. 'Mother' with prefix 'rel') falling back to the raw value. */
 export function tc(prefix, code) {
   if (!code) return '';

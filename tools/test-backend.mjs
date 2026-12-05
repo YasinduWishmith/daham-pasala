@@ -1,4 +1,4 @@
-﻿// Runs backend/Code.js against the Apps Script mock and checks the main flows.
+// Runs backend/Code.js against the Apps Script mock and checks the main flows.
 // Usage: node tools/test-backend.mjs
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -201,8 +201,36 @@ test('delete student removes all records', () => {
   ok(call('deleteEvent', { eventId }, token));
 });
 
-test('logout', () => {
-  ok(call('logout', {}, token));
+test('bulk import students (all-or-nothing, row numbers in errors)', () => {
+  const rows = [
+    student({ row: 2, regNo: 'IM/001', fullName: 'Import One' }),
+    student({ row: 3, regNo: 'IM/002', fullName: 'Import Two', gender: 'F' }),
+    student({ row: 4, regNo: 'IM/001', fullName: 'Duplicate', birthday: 'bad' })
+  ];
+  const r = err(call('importStudents', { students: rows }, token), 'VALIDATION');
+  assert.equal(r.extra.fields['4.regNo'], 'REGNO_DUPLICATE_FILE');
+  assert.equal(r.extra.fields['4.birthday'], 'DATE_INVALID');
+  assert.equal(ok(call('load', {}, token)).students.filter((s) => s.regNo.startsWith('IM/')).length, 0);
+  const d = ok(call('importStudents', { students: rows.slice(0, 2) }, token));
+  assert.equal(d.added, 2);
+  const again = err(call('importStudents', { students: rows.slice(0, 1) }, token), 'VALIDATION');
+  assert.equal(again.extra.fields['2.regNo'], 'REGNO_EXISTS');
+  const h = ok(call('studentHistory', { regNo: 'IM/002' }, token));
+  assert.equal(h.gradeHistory.length, 1);
+  err(call('importStudents', { students: [] }, token), 'VALIDATION');
+});
+
+test('appoint many prefects at once, skipping current holders', () => {
+  const a = ok(call('appointPrefects', { regNos: ['IM/001', 'IM/002'], role: 'Prefect', startDate: `${year}-01-01` }, token));
+  assert.equal(a.prefects.length, 2);
+  const b = ok(call('appointPrefects', { regNos: ['IM/001', 'DS/002'], role: 'Prefect', startDate: `${year}-02-01` }, token));
+  assert.deepEqual(b.skipped, ['IM/001']);
+  assert.equal(b.prefects.length, 1);
+  const v = err(call('appointPrefects', { regNos: ['IM/001'], role: 'Nope', startDate: '' }, token), 'VALIDATION');
+  assert.equal(v.extra.fields.role, 'REQUIRED');
+});
+
+test('logout', () => {  ok(call('logout', {}, token));
   err(call('load', {}, token), 'SESSION_EXPIRED');
 });
 
