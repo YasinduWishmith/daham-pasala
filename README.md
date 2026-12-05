@@ -91,9 +91,18 @@ Then open <http://localhost:5173>. (Needs Node.js; it just serves the static fil
 
 **Students → ⬆ (Import from Excel)**, or the *Import from Excel* button when the list is empty.
 
-1. **Download template** – an `.xlsx` with a *Students* sheet (headings in the current language, `*` = required, cells
-   formatted as text so phone numbers keep their leading 0) and a *How to fill* sheet listing the school's grades,
-   genders, relationships and an example row.
+1. **Download template** – an `.xlsx` with a *Students* sheet and a *How to fill* sheet (grades, genders, relationships,
+   an example row). The *Students* sheet is made to be easy to fill:
+   - headings in the current language, required ones (`*`) in a darker colour, header row frozen;
+   - **drop-down lists** for Gender, Grade (this school's grades) and Relationship;
+   - **date cells** that accept only real dates (shown as `YYYY-MM-DD`; birthday and admission date can't be in the future).
+     Excel has no built-in calendar picker, but Google Sheets shows one when you double-click a date cell;
+   - phone and text cells formatted as text (phone numbers keep their leading 0) with length checks;
+   - registration numbers are checked as you type against the other rows and the school's existing students;
+   - a short note on every cell saying what to enter, and empty required cells turn red once a row is started.
+
+   The template is built with [ExcelJS](https://github.com/exceljs/exceljs); if it can't be loaded, a plain template is
+   downloaded instead.
 2. Fill one student per row in Excel, Google Sheets or a phone app. Dates as `YYYY-MM-DD` or `DD/MM/YYYY`
    (real Excel dates also work). Gender, relationship and grade can be typed in any of the three languages;
    a grade can also be just its number (`5` → `Grade 5`) when that is unambiguous.

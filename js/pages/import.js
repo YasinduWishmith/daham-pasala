@@ -5,27 +5,28 @@ import { api } from '../api.js';
 import { store } from '../store.js';
 import { go } from '../router.js';
 import { num } from '../format.js';
-import { loadXlsx } from '../xlsx.js';
+import { loadXlsx, loadExcelJs } from '../xlsx.js';
 import { handleError, REL } from './common.js';
 
 const MAX_ROWS = 1000;
 const TEMPLATE_ROWS = 1000;
 
 // Template columns, in order. `label` is the i18n key used for the header.
+// `type` decides the check added to the template: text (max length), list (drop-down), date, phone, regNo.
 const COLS = [
-  { key: 'regNo', label: 'students.regNo', req: true, width: 16 },
-  { key: 'fullName', label: 'students.fullName', req: true, width: 32 },
-  { key: 'nameWithInitials', label: 'students.nameWithInitials', width: 22 },
-  { key: 'gender', label: 'students.gender', req: true, width: 10 },
-  { key: 'birthday', label: 'students.birthday', req: true, width: 14 },
-  { key: 'grade', label: 'common.grade', req: true, width: 12 },
-  { key: 'telephone', label: 'students.telephone', width: 14 },
-  { key: 'address', label: 'students.address', width: 30 },
-  { key: 'guardianName', label: 'students.guardianName', req: true, width: 28 },
-  { key: 'guardianRelationship', label: 'students.relationship', req: true, width: 16 },
-  { key: 'guardianPhone', label: 'students.guardianPhone', req: true, width: 14 },
-  { key: 'admissionDate', label: 'students.admissionDate', width: 14 },
-  { key: 'notes', label: 'students.notes', width: 30 }
+  { key: 'regNo', label: 'students.regNo', req: true, width: 16, type: 'regNo' },
+  { key: 'fullName', label: 'students.fullName', req: true, width: 32, type: 'text', max: 150 },
+  { key: 'nameWithInitials', label: 'students.nameWithInitials', width: 22, type: 'text', max: 80 },
+  { key: 'gender', label: 'students.gender', req: true, width: 14, type: 'list', list: 'gender' },
+  { key: 'birthday', label: 'students.birthday', req: true, width: 14, type: 'date', from: '1950-01-01' },
+  { key: 'grade', label: 'common.grade', req: true, width: 16, type: 'list', list: 'grade' },
+  { key: 'telephone', label: 'students.telephone', width: 15, type: 'phone' },
+  { key: 'address', label: 'students.address', width: 30, type: 'text', max: 200 },
+  { key: 'guardianName', label: 'students.guardianName', req: true, width: 28, type: 'text', max: 150 },
+  { key: 'guardianRelationship', label: 'students.relationship', req: true, width: 18, type: 'list', list: 'rel' },
+  { key: 'guardianPhone', label: 'students.guardianPhone', req: true, width: 15, type: 'phone' },
+  { key: 'admissionDate', label: 'students.admissionDate', width: 14, type: 'date', from: '1990-01-01' },
+  { key: 'notes', label: 'students.notes', width: 30, type: 'text', max: 500 }
 ];
 const CSV_KEYS = { regNo: 'csv.RegNo', fullName: 'csv.FullName', nameWithInitials: 'csv.NameWithInitials', gender: 'csv.Gender',
   birthday: 'csv.Birthday', grade: 'csv.Grade', telephone: 'csv.Telephone', address: 'csv.Address', guardianName: 'csv.GuardianName',
@@ -41,7 +42,116 @@ const normH = (s) => norm(s).replace(/[\s./\-_()'’:]/g, '').normalize('NFC');
 /* Template                                                            */
 /* ------------------------------------------------------------------ */
 
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const BRAND = 'FF8B1E2D';
+const colLetter = (i) => String.fromCharCode(65 + i);
+const utcDate = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+
+/** Downloads the template. Uses ExcelJS (drop-downs, date checks, notes); falls back to a plain sheet. */
 async function downloadTemplate() {
+  let ExcelJS = null;
+  try { ExcelJS = await loadExcelJs(); } catch (e) { /* fall back below */ }
+  if (!ExcelJS) return simpleTemplate();
+
+  const grades = store.settings.grades;
+  const genders = ['M', 'F'].map((g) => t('gender.' + g));
+  const rels = REL.map((r) => tc('rel', r));
+  const existing = store.data.students.map((s) => s.regNo);
+  const last = TEMPLATE_ROWS + 1; // last data row
+  const today = new Date();
+  const todayIso = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+
+  const wb = new ExcelJS.Workbook();
+  wb.creator = t('app.name');
+  const ws = wb.addWorksheet(cut(t('import.sheetStudents'), 31), { views: [{ state: 'frozen', ySplit: 1 }] });
+  const help = wb.addWorksheet(cut(t('import.sheetHelp'), 31));
+  // Hidden sheet with the values for the drop-down lists (a list typed into the rule is limited to 255 characters).
+  const lists = wb.addWorksheet('Lists', { state: 'hidden' });
+  const listCols = { grade: ['A', grades], gender: ['B', genders], rel: ['C', rels], existing: ['D', existing] };
+  Object.values(listCols).forEach(([col, values]) => values.forEach((v, i) => { lists.getCell(`${col}${i + 2}`).value = v; }));
+  const listRange = (name) => { const [col, values] = listCols[name]; return `Lists!$${col}$2:$${col}$${Math.max(2, values.length + 1)}`; };
+
+  // Columns: text format keeps leading zeros on phones; dates show as YYYY-MM-DD.
+  ws.columns = COLS.map((c) => ({ key: c.key, width: c.width, style: { numFmt: c.type === 'date' ? 'yyyy-mm-dd' : '@', alignment: { vertical: 'middle' } } }));
+  const head = ws.getRow(1);
+  COLS.forEach((c, i) => {
+    const cell = head.getCell(i + 1);
+    cell.value = t(c.label) + (c.req ? ' *' : '');
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: c.req ? BRAND : 'FF6B5B4E' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    cell.border = { right: { style: 'thin', color: { argb: 'FFFFFFFF' } } };
+  });
+  head.height = 34;
+
+  const errTitle = cut(t('import.dvErrorTitle'), 32);
+  COLS.forEach((c, i) => {
+    const L = colLetter(i);
+    const range = `${L}2:${L}${last}`;
+    const base = {
+      allowBlank: true, showInputMessage: true, showErrorMessage: true, errorStyle: 'stop', errorTitle: errTitle,
+      promptTitle: cut(t(c.label), 32), prompt: cut(t('import.help.' + c.key), 255)
+    };
+    let rule;
+    if (c.type === 'list') {
+      rule = { type: 'list', formulae: [listRange(c.list)], error: cut(t('import.dvList'), 255) };
+    } else if (c.type === 'date') {
+      rule = { type: 'date', operator: 'between', formulae: [utcDate(c.from), utcDate(todayIso)], error: cut(t('import.dvDate'), 255) };
+    } else if (c.type === 'phone') {
+      rule = { type: 'textLength', operator: 'between', formulae: [9, 14], error: cut(terr('PHONE_INVALID'), 255) };
+    } else if (c.type === 'regNo') {
+      const notUsed = existing.length ? `,COUNTIF(${listRange('existing')},${L}2)=0` : '';
+      rule = { type: 'custom', formulae: [`AND(LEN(${L}2)<=20,COUNTIF($${L}$2:$${L}$${last},${L}2)=1${notUsed})`], error: cut(t('import.dvRegNo'), 255) };
+    } else {
+      rule = { type: 'textLength', operator: 'lessThanOrEqual', formulae: [c.max], error: cut(terr('TOO_LONG'), 255) };
+    }
+    ws.dataValidations.add(range, { ...base, ...rule });
+    // Once a row has been started, its empty required cells turn red.
+    if (c.req) {
+      ws.addConditionalFormatting({
+        ref: range,
+        rules: [{ type: 'expression', priority: i + 1, formulae: [`AND(COUNTA($A2:$${colLetter(COLS.length - 1)}2)>0,LEN(TRIM(${L}2))=0)`],
+          style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFADBD8' } } } }]
+      });
+    }
+  });
+
+  // "How to fill" sheet.
+  help.columns = [{ width: 28 }, { width: 12 }, { width: 80 }];
+  const addRow = (values, style = {}) => {
+    const r = help.addRow(values);
+    r.eachCell((cell) => { Object.assign(cell, style); cell.alignment = { wrapText: true, vertical: 'top', ...(style.alignment || {}) }; });
+    return r;
+  };
+  addRow([t('import.tplTitle', { school: store.data.school.name })], { font: { bold: true, size: 14, color: { argb: BRAND } } });
+  addRow([t('import.tplIntro', { max: MAX_ROWS })]);
+  help.mergeCells('A2:C2');
+  [t('import.tplTipDropdown'), t('import.tplTipDate'), t('import.tplTipHelp')].forEach((tip) => {
+    const r = addRow(['• ' + tip]);
+    help.mergeCells(`A${r.number}:C${r.number}`);
+  });
+  addRow([]);
+  addRow([t('import.tplColumn'), t('import.tplRequired'), t('import.tplWhat')],
+    { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND } } });
+  COLS.forEach((c) => addRow([t(c.label), c.req ? '✓' : '', t('import.help.' + c.key)]));
+  addRow([]);
+  addRow([t('import.tplAllowed')], { font: { bold: true } });
+  addRow([t('common.grade'), '', grades.join(', ')]);
+  addRow([t('students.gender'), '', genders.join(', ')]);
+  addRow([t('students.relationship'), '', rels.join(', ')]);
+  addRow([]);
+  addRow([t('import.tplExample')], { font: { bold: true } });
+  addRow(COLS.map((c) => t(c.label)), { font: { bold: true } });
+  addRow(['DS/2025/001', 'Nimal Perera', 'N. Perera', genders[0], '2015-03-21', grades[0] || '', '0771234567',
+    'Colombo', 'Sunil Perera', tc('rel', 'Father'), '0712345678', '2025-01-05', '']);
+
+  const buf = await wb.xlsx.writeBuffer();
+  downloadBlob(new Blob([buf], { type: XLSX_MIME }), t('import.fileName') + '.xlsx');
+}
+
+/** Plain template without drop-downs, used only when ExcelJS cannot be loaded. */
+async function simpleTemplate() {
   const X = await loadXlsx();
   const grades = store.settings.grades;
 
@@ -225,7 +335,7 @@ export async function page({ root, setTitle, showBack }) {
         <button class="btn outline" type="button" data-template>${icon('download')}${t('import.downloadTemplate')}</button></div></li>
       <li class="card step"><span class="step-n">2</span><div class="grow">
         <h2>${t('import.step2')}</h2>
-        <ul class="tips"><li>${t('import.tip1')}</li><li>${t('import.tip2')}</li><li>${t('import.tip3')}</li><li>${t('import.tip4', { max: MAX_ROWS })}</li></ul></div></li>
+        <ul class="tips"><li>${t('import.tip1')}</li><li>${t('import.tplTipDropdown')}</li><li>${t('import.tplTipDate')}</li><li>${t('import.tplTipHelp')}</li><li>${t('import.tip4', { max: MAX_ROWS })}</li></ul></div></li>
       <li class="card step"><span class="step-n">3</span><div class="grow">
         <h2>${t('import.step3')}</h2><p class="muted">${t('import.step3Text')}</p>
         <label class="btn primary file-btn">${icon('upload')}<span>${t('import.chooseFile')}</span>
