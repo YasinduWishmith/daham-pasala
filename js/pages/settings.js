@@ -13,6 +13,7 @@ export async function morePage({ root }) {
     <div class="list menu-list">
       <a class="list-item" href="#/events">${icon('star')}<div class="main"><div class="title">${t('nav.events')}</div><div class="sub">${t('more.eventsSub')}</div></div>${icon('chevron', 'chev')}</a>
       <a class="list-item" href="#/prefects">${icon('award')}<div class="main"><div class="title">${t('nav.prefects')}</div><div class="sub">${t('more.prefectsSub')}</div></div>${icon('chevron', 'chev')}</a>
+      <a class="list-item" href="#/students/import">${icon('upload')}<div class="main"><div class="title">${t('import.title')}</div><div class="sub">${t('more.importSub')}</div></div>${icon('chevron', 'chev')}</a>
       <a class="list-item" href="#/attendance/report">${icon('chart')}<div class="main"><div class="title">${t('att.reportTitle')}</div></div>${icon('chevron', 'chev')}</a>
       <a class="list-item" href="#/settings">${icon('settings')}<div class="main"><div class="title">${t('nav.settings')}</div><div class="sub">${t('more.settingsSub')}</div></div>${icon('chevron', 'chev')}</a>
       <button class="list-item" type="button" data-lang>${icon('globe')}<div class="main"><div class="title">${t('lang.choose')}</div><div class="sub">${lang.label}</div></div>${icon('chevron', 'chev')}</button>

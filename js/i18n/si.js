@@ -412,6 +412,7 @@ export default {
   'more.eventsSub': 'විවාද, දක්ෂතා ප්‍රදර්ශන, භාවනා…',
   'more.prefectsSub': 'පත්වීම් සහ ඉතිහාසය',
   'more.settingsSub': 'පාසල් විස්තර, ශ්‍රේණි, විෂයයන්, මුරපදය',
+  'more.importSub': 'සැකිල්ල බාගත කර, සියලු සිසුන් පුරවා, උඩුගත කරන්න',
 
   'settings.save': 'සැකසුම් සුරකින්න',
   'settings.academicYear': 'වත්මන් අධ්‍යයන වර්ෂය',

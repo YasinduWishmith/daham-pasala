@@ -32,6 +32,7 @@ export async function page({ root }) {
       <a class="btn outline" href="#/students/new">${icon('plus')}${t('dash.addStudent')}</a>
       <a class="btn outline" href="#/exams">${icon('book')}${t('dash.enterMarks')}</a>
       <a class="btn outline" href="#/events">${icon('star')}${t('dash.events')}</a>
+      <a class="btn outline" href="#/students/import" style="grid-column:1/-1">${icon('upload')}${t('import.title')}</a>
     </div>
 
     <div class="grid-auto mt">

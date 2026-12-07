@@ -461,3 +461,6 @@ details.card[open] summary { margin-bottom: 8px; }
 .pick-group { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-weight: 700; }
 .pick-group .grow { overflow-wrap: anywhere; }
 .pick-group .btn { min-height: 36px; padding: 4px 12px; }
+.count-row { gap: 8px; align-items: center; }
+.import-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; white-space: nowrap; margin: 4px 2px 8px; }
+.import-link svg { width: 16px; height: 16px; }

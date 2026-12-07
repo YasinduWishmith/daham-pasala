@@ -412,6 +412,7 @@ export default {
   'more.eventsSub': 'Debates, talent shows, meditation…',
   'more.prefectsSub': 'Appointments and history',
   'more.settingsSub': 'School details, grades, subjects, password',
+  'more.importSub': 'Download the template, fill in all students, upload it',
 
   'settings.save': 'Save settings',
   'settings.academicYear': 'Current academic year',

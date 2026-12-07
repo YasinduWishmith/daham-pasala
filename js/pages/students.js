@@ -113,7 +113,8 @@ export async function listPage({ root, query }) {
       ${d.settings.grades.map((g) => html`<button type="button" class="chip ${f.grade === g ? 'on' : ''}" data-grade="${g}">${g}</button>`)}
     </div>
     <div class="active-filters" data-active></div>
-    <div class="result-count" data-count aria-live="polite"></div>
+    <div class="row between count-row"><div class="result-count" data-count aria-live="polite"></div>
+      <a class="small import-link" href="#/students/import">${icon('upload')}${t('import.fromExcel')}</a></div>
     <div data-list></div>
     <div class="sticky-actions" data-selbar hidden>
       <button class="btn outline" type="button" data-selall>${t('students.selectAll')}</button>

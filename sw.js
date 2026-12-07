@@ -1,6 +1,6 @@
 // Service worker: makes the app shell load fast and open even on a weak connection.
 // Network first (so updates appear immediately), cache as fallback. API calls are never cached.
-const CACHE = 'dsm-v2';
+const CACHE = 'dsm-v3';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'backend/Code.js',
   'js/app.js', 'js/api.js', 'js/config.js', 'js/format.js', 'js/i18n.js', 'js/router.js', 'js/store.js', 'js/ui.js', 'js/xlsx.js',
