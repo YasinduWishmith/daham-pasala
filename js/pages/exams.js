@@ -6,6 +6,7 @@ import { store } from '../store.js';
 import { go, setQuery, back } from '../router.js';
 import { fmtDate, todayIso, num } from '../format.js';
 import { handleError, gradeOptions, emptyState, subjectOptions } from './common.js';
+import { marksError_, cleanExam_, validateExam_ } from '../backend/rules.js';
 
 export async function listPage({ root, query }) {
   const d = store.data;
@@ -75,8 +76,8 @@ export async function formPage({ root, params, query, showBack, setTitle }) {
     e.preventDefault();
     const v = formData(form);
     v.examId = isNew ? '' : ex.examId;
-    const clean = window.cleanExam_(v);
-    const errs = window.validateExam_(clean, store.settings);
+    const clean = cleanExam_(v);
+    const errs = validateExam_(clean, store.settings);
     if (showErrors(form, errs)) return;
     withBusy(form.querySelector('[type=submit]'), async () => {
       try {
@@ -253,7 +254,7 @@ export async function detailPage({ root, params, query, showBack, isCurrent }) {
     if (!reg) return;
     edits[reg].marks = e.target.value.trim();
     const wrap = e.target.closest('[data-field]');
-    const err = window.marksError_(edits[reg].marks, max);
+    const err = marksError_(edits[reg].marks, max);
     const el = wrap.querySelector('.field-err');
     el.hidden = !err;
     el.textContent = err ? t('err.' + err, { arg: '' }).replace('{max}', max) : '';
@@ -283,7 +284,7 @@ export async function detailPage({ root, params, query, showBack, isCurrent }) {
     const form = $('[data-mform]', body);
     const entries = data.students.map((s) => ({ regNo: s.regNo, marks: edits[s.regNo].absent ? '' : edits[s.regNo].marks, absent: edits[s.regNo].absent }));
     const errs = {};
-    entries.forEach((en) => { const er = en.absent ? '' : window.marksError_(en.marks, max); if (er) errs['marks_' + en.regNo] = er; });
+    entries.forEach((en) => { const er = en.absent ? '' : marksError_(en.marks, max); if (er) errs['marks_' + en.regNo] = er; });
     if (showErrors(form, errs)) return;
     try {
       const res = await api('saveExamMarks', { examId: ex0.examId, subject, entries });

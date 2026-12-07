@@ -59,11 +59,12 @@ const families = {
 Object.entries(families).forEach(([p, vals]) => vals.forEach((v) => { if (!enKeys.has(`${p}.${v}`)) report(`missing "${p}.${v}"`); }));
 
 // Every error code the backend can produce must be translated.
-const backend = readFileSync(path.join(root, 'backend', 'Code.js'), 'utf8');
+const backend = ['rules.js', 'service.js', 'firebase-adapter.js', 'memory-adapter.js']
+  .map((f) => readFileSync(path.join(root, 'js', 'backend', f), 'utf8')).join('\n');
 const codes = new Set();
 for (const m of backend.matchAll(/(?:fail_\(|: ')([A-Z][A-Z_]{3,})['(:]/g)) codes.add(m[1]);
 for (const m of backend.matchAll(/'([A-Z][A-Z_]{3,})'/g)) codes.add(m[1]);
-['SHA_256', 'UTF_8', 'USER_DEPLOYING', 'ANYONE_ANONYMOUS', 'REGISTRY_ID', 'JSON'].forEach((c) => codes.delete(c));
+['JSON'].forEach((c) => codes.delete(c));
 codes.forEach((c) => { if (!enKeys.has('err.' + c)) report(`backend code "${c}" has no err.${c} translation`); });
 
 if (problems) { console.log(`\n${problems} i18n problem(s).`); process.exit(1); }

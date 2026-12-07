@@ -6,6 +6,7 @@ import { store } from '../store.js';
 import { go, setQuery, back } from '../router.js';
 import { fmtDate, todayIso, num } from '../format.js';
 import { handleError, gradeOptions, emptyState, EVENT_TYPES, pickStudents, studentAvatar } from './common.js';
+import { cleanEvent_, validateEvent_, marksError_ } from '../backend/rules.js';
 
 const typeIcon = (type) => ({ Meditation: 'lotus', PrefectProgram: 'award', Debate: 'users', Quiz: 'book', Essay: 'file' }[type] || 'star');
 
@@ -79,8 +80,8 @@ export async function formPage({ root, params, showBack, setTitle }) {
     const v = formData(form);
     v.eventId = isNew ? '' : ev.eventId;
     v.grades = v.grades || [];
-    const clean = window.cleanEvent_(v);
-    const errs = window.validateEvent_(clean, store.settings);
+    const clean = cleanEvent_(v);
+    const errs = validateEvent_(clean, store.settings);
     if (showErrors(form, errs)) return;
     withBusy(form.querySelector('[type=submit]'), async () => {
       try {
@@ -181,7 +182,7 @@ export async function detailPage({ root, params, showBack, isCurrent }) {
     const i = Number(e.target.closest('[data-i]').dataset.i);
     entries[i][k] = e.target.value;
     const wrap = e.target.closest('[data-field]');
-    const err = k === 'marks' ? window.marksError_(e.target.value.trim(), max) : '';
+    const err = k === 'marks' ? marksError_(e.target.value.trim(), max) : '';
     const el = wrap.querySelector('.field-err');
     el.hidden = !err;
     el.textContent = err ? t('err.' + err) : '';
@@ -194,7 +195,7 @@ export async function detailPage({ root, params, showBack, isCurrent }) {
     const errs = {};
     const labels = {};
     entries.forEach((en) => {
-      const er = window.marksError_(String(en.marks).trim(), max);
+      const er = marksError_(String(en.marks).trim(), max);
       if (er) { errs['marks_' + en.regNo] = er; labels['marks_' + en.regNo] = nameOf(en.regNo); }
     });
     if (showErrors(body, errs, labels)) return;

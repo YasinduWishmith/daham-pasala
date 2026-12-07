@@ -5,6 +5,7 @@ import { store } from '../store.js';
 import { setQuery } from '../router.js';
 import { fmtDate, todayIso } from '../format.js';
 import { handleError, emptyState, PREFECT_ROLES, pickStudents, studentAvatar } from './common.js';
+import { cleanPrefect_, validatePrefect_ } from '../backend/rules.js';
 
 export async function page({ root, query }) {
   const d = store.data;
@@ -92,8 +93,8 @@ function bulkDialog(regNos) {
       const form = $('[data-pf]', m);
       $('[data-ok]', m).addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
         const v = formData(form);
-        const clean = window.cleanPrefect_({ ...v, regNo: list[0].regNo });
-        const errs = window.validatePrefect_(clean);
+        const clean = cleanPrefect_({ ...v, regNo: list[0].regNo });
+        const errs = validatePrefect_(clean);
         if (showErrors(form, errs)) return;
         try {
           const res = await api('appointPrefects', { regNos: list.map((s) => s.regNo), role: clean.role, startDate: clean.startDate, endDate: clean.endDate, notes: clean.notes });
@@ -129,8 +130,8 @@ function prefectDialog(p) {
       const form = $('[data-pf]', m);
       const save = (btn) => withBusy(btn, async () => {
         const v = { ...formData(form), regNo: p.regNo, prefectId: p.prefectId || '' };
-        const clean = window.cleanPrefect_(v);
-        const errs = window.validatePrefect_(clean);
+        const clean = cleanPrefect_(v);
+        const errs = validatePrefect_(clean);
         if (showErrors(form, errs)) return;
         try {
           const res = await api('savePrefect', { prefect: clean });

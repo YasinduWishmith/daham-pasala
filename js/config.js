@@ -1,6 +1,18 @@
-// Paste your Google Apps Script Web App URL here (see README.md, step 2).
-// Leave it empty to run the site in DEMO MODE: data is stored only in this browser.
-export const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwZRPz8wENjjgWAZfQNY2Y_0tF7mQZPZJaZoVz2n4tYcet_h7K0Xod_4Nde3fV7oXBgaw/exec';
+// Paste your Firebase web app settings here (README.md → "Setup", step 5).
+// While apiKey is empty the site runs in DEMO MODE: data is stored only in this browser.
 
-// How long to wait for the server before showing a timeout message (ms).
-export const REQUEST_TIMEOUT = 45000;
+// Your web app's Firebase configuration
+const firebaseConfig = {
+  apiKey: "AIzaSyDutlQS-TUAsMHUDsQIyPxNzYWRw_i4W44",
+  authDomain: "dahampasalaapp.firebaseapp.com",
+  projectId: "dahampasalaapp",
+  storageBucket: "dahampasalaapp.firebasestorage.app",
+  messagingSenderId: "409599949115",
+  appId: "1:409599949115:web:39d02d3a01f34b87c7df1e"
+};
+
+// Firebase JavaScript SDK version, loaded from www.gstatic.com.
+export const FIREBASE_SDK_VERSION = '13.4.0';
+
+// How long to wait for Firebase before showing a timeout message (ms).
+export const REQUEST_TIMEOUT = 30000;

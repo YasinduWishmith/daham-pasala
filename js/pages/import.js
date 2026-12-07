@@ -7,6 +7,7 @@ import { go } from '../router.js';
 import { num } from '../format.js';
 import { loadXlsx, loadExcelJs } from '../xlsx.js';
 import { handleError, REL } from './common.js';
+import { cleanStudent_, validateStudent_ } from '../backend/rules.js';
 
 const MAX_ROWS = 1000;
 const TEMPLATE_ROWS = 1000;
@@ -301,9 +302,9 @@ async function readFile(file) {
       else if (typeof v === 'number' && (k === 'telephone' || k === 'guardianPhone')) v = String(v).padStart(10, '0');
       rawObj[k] = String(v ?? '').trim();
     });
-    const s = window.cleanStudent_(rawObj);
+    const s = cleanStudent_(rawObj);
     s.status = 'Active';
-    const errors = window.validateStudent_(s, store.settings);
+    const errors = validateStudent_(s, store.settings);
     if (!errors.regNo) {
       if (existing.has(s.regNo)) errors.regNo = 'REGNO_EXISTS';
       else if (seen.has(s.regNo)) errors.regNo = 'REGNO_DUPLICATE_FILE';

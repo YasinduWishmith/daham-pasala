@@ -1,11 +1,13 @@
 import { t, LANGS, getLang } from '../i18n.js';
 import { html, icon, field, chipGroup, formData, wireForm, showErrors, summaryBox, withBusy, toast, modal, confirmDialog,
   setDirty, listEditorHtml, mountListEditor, downloadBlob, $ } from '../ui.js';
-import { api, setToken, DEMO, demoModule } from '../api.js';
+import { api, ApiError, setToken, DEMO, demoModule } from '../api.js';
+import { loadXlsx } from '../xlsx.js';
 import { store } from '../store.js';
 import { go } from '../router.js';
 import { handleError } from './common.js';
 import { dayOptions, gradePresets, subjectPresets } from './auth.js';
+import { validateSchoolSetup_, APP_VERSION } from '../backend/rules.js';
 
 export async function morePage({ root }) {
   const lang = LANGS.find((l) => l.code === getLang());
@@ -20,7 +22,7 @@ export async function morePage({ root }) {
       <button class="list-item" type="button" data-export>${icon('download')}<div class="main"><div class="title">${t('settings.download')}</div><div class="sub">${t('settings.downloadSub')}</div></div></button>
       <button class="list-item" type="button" data-logout style="color:var(--danger)">${icon('logout')}<div class="main"><div class="title">${t('auth.logout')}</div></div></button>
     </div>
-    <p class="small muted mt" style="text-align:center">${t('app.name')} · v${window.APP_VERSION || ''}</p>`);
+    <p class="small muted mt" style="text-align:center">${t('app.name')} · v${APP_VERSION}</p>`);
   $('[data-lang]', root).addEventListener('click', () => document.getElementById('langBtn').click());
   $('[data-export]', root).addEventListener('click', (e) => exportXlsx(e.currentTarget.querySelector('.title')));
   $('[data-logout]', root).addEventListener('click', logout);
@@ -30,10 +32,10 @@ async function exportXlsx(btn) {
   const target = btn && btn.closest('button');
   return withBusy(target, async () => {
     try {
-      const res = await api('exportXlsx');
-      const bin = atob(res.base64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const [res, X] = await Promise.all([api('exportXlsx'), loadXlsx().catch(() => { throw new ApiError('NETWORK'); })]);
+      const wb = X.utils.book_new();
+      res.sheets.forEach((sh) => X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(sh.rows), sh.name.slice(0, 31)));
+      const bytes = X.write(wb, { type: 'array', bookType: 'xlsx' });
       downloadBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), res.filename);
       toast(t('settings.downloaded'), 'success');
     } catch (err) { handleError(err); }
@@ -86,8 +88,7 @@ export async function settingsPage({ root, showBack }) {
     <div class="card mt"><h2>${t('settings.data')}</h2>
       <p class="small muted">${t('settings.dataIntro')}</p>
       <button class="btn outline block" type="button" data-export>${icon('download')}${t('settings.download')}</button>
-      ${DEMO ? html`<button class="btn danger-outline block mt" type="button" data-reset>${icon('trash')}${t('demo.reset')}</button>`
-        : html`<button class="btn outline block mt" type="button" data-share>${icon('share')}${t('settings.share')}</button>`}
+      ${DEMO ? html`<button class="btn danger-outline block mt" type="button" data-reset>${icon('trash')}${t('demo.reset')}</button>` : ''}
     </div>
     <div class="card mt"><h2>${t('settings.account')}</h2>
       <p class="small"><span class="muted">${t('auth.username')}:</span> <b>${store.data.school.username}</b></p>
@@ -112,7 +113,7 @@ export async function settingsPage({ root, showBack }) {
     v.grades = JSON.parse(v.grades);
     v.subjects = JSON.parse(v.subjects);
     v.workingDays = v.workingDays || [];
-    const errs = window.validateSchoolSetup_(v, false);
+    const errs = validateSchoolSetup_(v, false);
     const busy = savedGrades.filter((g) => !v.grades.includes(g) && store.data.students.some((x) => x.grade === g && x.status === 'Active'));
     if (!errs.grades && busy.length) errs.grades = 'GRADE_HAS_STUDENTS:' + busy.join(', ');
     if (showErrors(form, errs)) return;
@@ -161,8 +162,6 @@ export async function settingsPage({ root, showBack }) {
     setDirty(false);
     go('/login', { replace: true });
   });
-  const share = $('[data-share]', root);
-  if (share) share.addEventListener('click', shareDialog);
 }
 
 function renameGrade(oldName) {
@@ -193,26 +192,3 @@ function renameGrade(oldName) {
   });
 }
 
-function shareDialog() {
-  return modal({
-    title: t('settings.share'),
-    body: html`<p class="small muted">${t('settings.shareIntro')}</p>
-      <form novalidate data-shf>${summaryBox()}
-        ${field({ name: 'email', type: 'email', label: t('settings.googleEmail'), required: true, attrs: 'inputmode="email" autocomplete="email"' })}
-        ${field({ name: 'role', type: 'select', label: t('settings.access'), value: 'view', options: [{ value: 'view', label: t('settings.viewOnly') }, { value: 'edit', label: t('settings.canEdit') }] })}
-      </form>`,
-    foot: html`<button class="btn outline" type="button" data-close>${t('common.cancel')}</button><button class="btn primary" type="button" data-ok>${t('settings.shareBtn')}</button>`,
-    onMount: (m, close) => {
-      const form = $('[data-shf]', m);
-      $('[data-ok]', m).addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
-        const v = formData(form);
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) { showErrors(form, { email: v.email.trim() ? 'EMAIL_INVALID' : 'REQUIRED' }); return; }
-        try {
-          const res = await api('shareSheet', v);
-          close();
-          modal({ title: t('settings.shared'), body: html`<p>${t('settings.sharedMsg', { email: v.email })}</p><a class="btn primary block" href="${res.url}" target="_blank" rel="noopener">${t('settings.openSheet')}</a>` });
-        } catch (err) { handleError(err, form); }
-      }));
-    }
-  });
-}

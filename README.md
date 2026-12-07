@@ -10,86 +10,154 @@ A free, mobile-first website for Dhamma schools (දහම් පාසල් / 
 - Events (debates, talent shows, meditation, prefect programs…) with participant marks / places; add a whole grade at once
 - Prefect appointments with periods; appoint many students (e.g. a whole grade) to one position at once
 - Full student history: grades, attendance, marks, events, prefect periods
-- Each school's data lives in **its own spreadsheet** (Google Sheet), downloadable as **Excel (.xlsx)**
+- **Download everything as Excel (.xlsx)** at any time
 
 ## How it works
 
 ```
 Phone browser ──► GitHub Pages (this website, free)
-                     │  fetch (JSON)
-                     ▼
-              Google Apps Script web app (free)  ──►  Google Drive
-                                                       ├─ "Dhamma School Manager - Registry" (schools + logins)
-                                                       └─ "<School> - Dhamma School" (one spreadsheet per school)
+      │
+      └──────────► Firebase (Google, free "Spark" plan)
+                     ├─ Authentication: one login per school
+                     └─ Cloud Firestore: the school's data, private to that login
 ```
 
-There is no database and no paid server. The spreadsheets act as the database.
-Every school spreadsheet has these tabs: `Settings`, `Students`, `GradeHistory`, `Att_<grade>` (one per grade, a column per date with `P`/`A`),
-`Exams`, `ExamMarks`, `Events`, `EventMarks`, `Prefects`.
+There is no server to run or deploy. The website is static files on GitHub Pages; the browser talks directly to
+Firebase. Firestore **security rules** (`firestore.rules`) make sure each school can read and write only its own data.
 
-> Please don't add/rename/reorder columns in the spreadsheets by hand — the app rewrites each tab when it saves.
-> Typing a correction into a cell is fine.
+### Free plan limits
+
+The Spark plan needs no credit card. Its daily limits are shared by all schools using your Firebase project:
+
+| | Free | What the app uses |
+|---|---|---|
+| Document reads | 50,000 / day | Opening the app ≈ 10–20 reads (one per table and per grade) |
+| Document writes | 20,000 / day | One save (a grade's attendance, a student…) ≈ 1–3 writes |
+| Stored data | 1 GB | A school with 500 students and several years of records ≈ a few MB |
+
+That is enough for dozens of schools. If a limit is reached the app says so, and it resets the next day.
+One school can hold about 2,000 students (all students are kept in one Firestore document of max 1 MB).
 
 ---
 
-## Setup (about 15 minutes, one time)
+## Setup (one time, about 15 minutes)
 
-You need a Google account (the spreadsheets will be stored in its Drive) and a GitHub account.
+You need a Google account and a GitHub account.
 
-### 1. Create the backend (Google Apps Script)
+### 1. Create the Firebase project
 
-1. Go to <https://script.google.com> → **New project**. Name it `Dhamma School Manager`.
-2. Delete everything in `Code.gs`, then paste the whole content of [`backend/Code.js`](backend/Code.js).
-3. Click ⚙ **Project Settings** → tick **Show "appsscript.json" manifest file in editor**.
-   Open `appsscript.json` and replace it with the content of [`backend/appsscript.json`](backend/appsscript.json). Save.
-4. In the editor's function dropdown choose **`setup`** → **Run**. Google asks for permissions — allow them
-   (choose your account → *Advanced* → *Go to Dhamma School Manager (unsafe)* → *Allow*; this warning appears for every personal script).
-   The log shows the link of the new registry spreadsheet.
-5. Click **Deploy → New deployment** → type **Web app**:
-   - *Execute as*: **Me**
-   - *Who has access*: **Anyone**
-   
-   Click **Deploy** and copy the **Web app URL** (ends with `/exec`).
+1. Open <https://console.firebase.google.com> → **Create a project**. Name it e.g. `dhamma-school`.
+   Google Analytics is not needed (turn it off).
+2. The project starts on the free **Spark** plan. Keep it.
 
-### 2. Connect the website to the backend
+### 2. Turn on logins
 
-Open [`js/config.js`](js/config.js) and paste the URL:
+**Build → Authentication → Get started → Sign-in method → Email/Password → Enable → Save.**
+(Only the first switch, "Email/Password". Schools log in with a username; the app turns it into an internal address
+`<username>@dhamma-school.local`, so no real e-mail is needed.)
+
+### 3. Create the database
+
+**Build → Firestore Database → Create database**
+- Location: **asia-south1 (Mumbai)** — closest to Sri Lanka. (This can't be changed later.)
+- Start in **production mode**.
+
+### 4. Publish the security rules
+
+In Firestore open the **Rules** tab, delete what is there, paste the whole content of
+[`firestore.rules`](firestore.rules) and click **Publish**.
+
+### 5. Connect the website to Firebase
+
+1. **Project settings** (⚙ next to *Project Overview*) → **Your apps** → click the **`</>`** (Web) icon.
+   Give it a name, leave *Firebase Hosting* unticked, click **Register app**.
+2. Firebase shows a `firebaseConfig = { … }` block. Copy the values into [`js/config.js`](js/config.js):
 
 ```js
-export const SCRIPT_URL = 'https://script.google.com/macros/s/XXXXXXXX/exec';
+export const FIREBASE_CONFIG = {
+  apiKey: 'AIza…',
+  authDomain: 'dhamma-school.firebaseapp.com',
+  projectId: 'dhamma-school',
+  storageBucket: 'dhamma-school.firebasestorage.app',
+  messagingSenderId: '1234567890',
+  appId: '1:1234567890:web:abc123'
+};
 ```
 
-### 3. Publish the website on GitHub Pages
+These values are not secret — they only identify the project. The security rules protect the data.
 
-1. Create a new repository on GitHub (public, required for free Pages) and upload all files of this folder
-   (or `git init`, `git add .`, `git commit`, `git push`).
+### 6. Publish the website on GitHub Pages
+
+1. Commit and push this folder to a GitHub repository (public, required for free Pages).
 2. Repository → **Settings → Pages** → *Source*: **Deploy from a branch**, *Branch*: `main` / `(root)` → Save.
 3. After a minute the site is at `https://<your-username>.github.io/<repo-name>/`.
-4. Open it on a phone, register your school. In Chrome use **⋮ → Add to Home screen** to install it like an app.
+4. In Firebase: **Authentication → Settings → Authorized domains → Add domain** → `<your-username>.github.io`.
+5. Open the site on a phone and register your school. In Chrome use **⋮ → Add to Home screen** to install it like an app.
+
+> Until `apiKey` is filled in, the site runs in **demo mode** (data stays in the browser). Don't push an empty
+> config to the live site.
+
+### Optional: limit the API key to your website
+
+Google Cloud console → **APIs & Services → Credentials** → the "Browser key" → *Application restrictions*:
+**Websites** → add `https://<your-username>.github.io/*` and `http://localhost:5173/*`. This stops other websites
+from using your project's free quota.
 
 ### Updating later
 
 - Website changes: commit and push; GitHub Pages updates automatically.
-- Backend changes (`backend/Code.js`): paste the new code into Apps Script, then **Deploy → Manage deployments → ✎ Edit →
-  Version: New version → Deploy**. The URL stays the same.
+- If `firestore.rules` changes: paste it again in **Firestore → Rules → Publish**
+  (or run `npm run deploy:rules` after `npx firebase login` and `npx firebase use <project-id>`).
 
 ---
 
-## Demo mode / trying it locally
+## Running it on your computer
 
-If `SCRIPT_URL` is empty (or the URL has `?demo`), the site runs in **demo mode**: the same backend code runs inside the
-browser and stores data in `localStorage` only. On the login page, **Open sample school** creates a school with sample
-students, attendance, an exam, events and prefects (username `demo`, password `demo1234`).
+You need **Node.js 20+**. In the project folder:
+
+### A. Demo mode (no Firebase at all)
 
 ```bash
 npm start
 ```
 
-Then open <http://localhost:5173>. (Needs Node.js; it just serves the static files.)
+Open <http://localhost:5173/?demo>. Click **Open sample school** on the login page: it creates a school with sample
+students, attendance, an exam, events and prefects (username `demo`, password `demo1234`). Data is kept in the
+browser only; **Settings → Reset demo data** clears it.
+
+### B. With the Firebase emulators (a local copy of Firebase, nothing goes online)
+
+Needs Java 11+ (for the Firestore emulator).
+
+```bash
+npm install          # once
+npm run emulators    # terminal 1: Auth + Firestore emulators, admin UI at http://localhost:4000
+npm start            # terminal 2: the website
+```
+
+Open <http://localhost:5173/?emulator>, register a school and use the app. The emulator UI at
+<http://localhost:4000> shows the users and every Firestore document. Emulator data is wiped when you stop it.
+
+### C. Against your real Firebase project
+
+Fill in `js/config.js` (setup step 5), run `npm start` and open <http://localhost:5173>.
+(If you restricted the API key, include `http://localhost:5173/*`.)
+
+## Tests
+
+```bash
+npm test               # data service on an in-memory store + translation check (no install needed)
+npm run test:firebase  # same tests against the Firebase emulators, including the security rules (needs npm install + Java)
+```
+
+- `tools/test-backend.mjs` runs every action: registration, login, students, Excel import, attendance, exams,
+  events, prefects, history, promotions, settings, grade rename, password change, Excel download, deletion.
+- `tools/check-i18n.mjs` checks that English, Sinhala and Tamil have the same keys and placeholders and that every
+  error code has a translation.
 
 ## Importing students from Excel
 
-**Students → ⬆ (Import from Excel)**, or the *Import from Excel* button when the list is empty.
+**Students → ⬆ (Import from Excel)**, the *Import students from Excel* button on Home, or **More → Import students**.
 
 1. **Download template** – an `.xlsx` with a *Students* sheet and a *How to fill* sheet (grades, genders, relationships,
    an example row). The *Students* sheet is made to be easy to fill:
@@ -107,23 +175,23 @@ Then open <http://localhost:5173>. (Needs Node.js; it just serves the static fil
    (real Excel dates also work). Gender, relationship and grade can be typed in any of the three languages;
    a grade can also be just its number (`5` → `Grade 5`) when that is unambiguous.
 3. **Upload** the file (`.xlsx`, `.xls` or `.csv`). The preview shows every row with errors (row number, field and
-   reason in the selected language) – missing fields, bad phone numbers, unknown grades, registration numbers that
-   already exist or appear twice in the file. Rows without errors can be imported right away; fix the rest and upload
-   again.
+   reason in the selected language). Rows without errors can be imported right away; fix the rest and upload again.
 
-The server checks everything again and saves all rows in one go (all or nothing). The template is built in the
-browser with [SheetJS](https://sheetjs.com), loaded from cdnjs the first time it is needed.
+All rows are saved in one go (all or nothing). Files are read with [SheetJS](https://sheetjs.com), loaded from cdnjs
+the first time it is needed.
 
-## Tests
+## Data layout (Firestore)
 
-```bash
-npm test
-```
+| Document | Holds |
+|---|---|
+| `schools/{uid}` | username, settings (name, address, working days, grades, subjects, academic year) |
+| `schools/{uid}/tables/students` | all students (`rows: [...]`) |
+| `schools/{uid}/tables/gradeHistory` · `exams` · `events` · `eventMarks` · `prefects` | the other tables, one document each |
+| `schools/{uid}/examMarks/{examId}` | marks of one exam |
+| `schools/{uid}/attendance/{gradeKey}_{year}` | a grade's attendance for a year: `days: {date: {regNo: 'P'/'A'}}` |
 
-- `tools/test-backend.mjs` runs `backend/Code.js` against a mock of Google Sheets and checks registration, login lockout,
-  students, attendance, exams, events, prefects, history, promotions, settings, password change and deletion.
-- `tools/check-i18n.mjs` checks that English, Sinhala and Tamil have the same keys and placeholders and that every
-  backend error code has a translation.
+Keeping each table in one document makes opening the app cost only a few reads. **Settings → Download Excel file**
+builds an `.xlsx` with one sheet per table and one attendance sheet per grade.
 
 ## Project layout
 
@@ -131,26 +199,22 @@ npm test
 |---|---|
 | `index.html`, `css/app.css` | App shell and mobile-first styles (light + dark mode) |
 | `js/app.js`, `js/router.js` | Routes (`#/students`, `#/attendance`, …), tab bar / sidebar |
-| `js/api.js`, `js/store.js` | Calls to the Apps Script, session token, cached school data |
-| `js/pages/*.js` | One file per area: auth, dashboard, students, attendance, exams, events, prefects, settings |
+| `js/api.js`, `js/store.js` | Starts the data service (Firebase, emulator or demo), cached school data |
+| `js/backend/rules.js` | Validation rules and constants, shared by the screens and the data service |
+| `js/backend/service.js` | Every data action (load, saveStudent, saveAttendance, …) |
+| `js/backend/firebase-adapter.js` | Connects the service to Firestore + Firebase Authentication |
+| `js/backend/memory-adapter.js`, `js/demo/` | In-browser store for demo mode and the tests |
+| `js/pages/*.js` | One file per area: auth, dashboard, students, import, attendance, exams, events, prefects, settings |
 | `js/i18n/en.js`, `si.js`, `ta.js` | All texts and error messages |
-| `backend/Code.js` | Google Apps Script backend (also used by the website for the same validation rules) |
-| `js/demo/` | In-browser mock of Google Sheets for demo mode and tests |
+| `firestore.rules`, `firebase.json` | Security rules and emulator settings |
 
 ## Security notes
 
-- Passwords are stored salted and hashed (SHA-256, 200 rounds) in the registry spreadsheet; 5 wrong logins lock the
-  username for 15 minutes.
-- Each login gets a random 64-character session token (30 days). Changing the password logs out other devices.
-- Each request can only reach the spreadsheet of the school whose token it carries.
-- The spreadsheets are private to the Google account that deployed the script. From **Settings → Share the Google Sheet**
-  a school can give a Google account view/edit access to its own spreadsheet.
-
-## Limits of the free setup
-
-- Each request takes about 1–3 seconds (Apps Script start-up). Lists are loaded once and filtered on the phone.
-- Google quotas for a free account are far above what a few schools need (≈ 20,000 requests/day, 30 at the same time).
-- Saves are queued with a lock, so two teachers saving at the same moment do not overwrite each other.
+- Passwords are handled by Firebase Authentication (never stored by the app). Firebase blocks repeated wrong logins.
+- Firestore rules allow a logged-in school to read and write only `schools/{its own uid}/…`.
+- Changing the password signs the school out on other devices within about an hour.
+- Firebase projects are owned by the Google account that created them; add other admins under
+  **Project settings → Users and permissions**.
 
 ## Translations
 

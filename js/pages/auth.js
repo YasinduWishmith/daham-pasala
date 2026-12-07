@@ -6,6 +6,7 @@ import { store } from '../store.js';
 import { go } from '../router.js';
 import { handleError } from './common.js';
 import { DAYS } from '../format.js';
+import { validateSchoolSetup_ } from '../backend/rules.js';
 
 function langChips() {
   return html`<div class="lang-chips" role="group" aria-label="${t('lang.choose')}">${LANGS.map((l) => html`
@@ -64,7 +65,7 @@ export async function loginPage({ root }) {
   const demoBtn = root.querySelector('[data-demo]');
   if (demoBtn) demoBtn.addEventListener('click', () => withBusy(demoBtn, async () => {
     const m = await demoModule();
-    const res = m.seedDemo();
+    const res = await m.seedDemo();
     signedIn(res);
     go('/', { replace: true });
   }));
@@ -125,7 +126,7 @@ export async function registerPage({ root, showBack }) {
     const d = formData(form);
     d.grades = JSON.parse(d.grades);
     d.subjects = JSON.parse(d.subjects);
-    const errs = window.validateSchoolSetup_(d, true);
+    const errs = validateSchoolSetup_(d, true);
     if (!errs.password && d.password !== d.password2) errs.password2 = 'PASSWORD_MISMATCH';
     if (showErrors(form, errs)) return;
     withBusy(form.querySelector('[type=submit]'), async () => {

@@ -1,6 +1,9 @@
-import { SCRIPT_URL, REQUEST_TIMEOUT } from './config.js';
+import { FIREBASE_CONFIG, FIREBASE_SDK_VERSION, REQUEST_TIMEOUT } from './config.js';
 
-export const DEMO = !SCRIPT_URL || new URLSearchParams(location.search).has('demo');
+const params = new URLSearchParams(location.search);
+/** ?emulator on localhost uses the Firebase emulators (npm run emulators) instead of the real project. */
+export const EMULATOR = params.has('emulator') && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+export const DEMO = !EMULATOR && (!FIREBASE_CONFIG.apiKey || params.has('demo'));
 
 export class ApiError extends Error {
   constructor(code, fields, detail) {
@@ -11,7 +14,8 @@ export class ApiError extends Error {
   }
 }
 
-const TOKEN_KEY = DEMO ? 'dsm-token-demo' : 'dsm-token';
+// The "token" only remembers on this device that someone is logged in (the login itself is kept by Firebase).
+const TOKEN_KEY = DEMO ? 'dsm-token-demo' : EMULATOR ? 'dsm-token-emu' : 'dsm-token';
 let token = null;
 try { token = localStorage.getItem(TOKEN_KEY); } catch (e) { /* storage blocked */ }
 
@@ -24,57 +28,56 @@ export function setToken(v) {
 let onAuthLost = () => {};
 export function setAuthLostHandler(fn) { onAuthLost = fn; }
 
-const READS = new Set(['load', 'ping', 'studentHistory', 'getAttendance', 'attendanceReport', 'getExamMarks', 'getEventMarks']);
+let servicePromise = null;
 
-async function remote(payload) {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), REQUEST_TIMEOUT);
-  try {
-    const res = await fetch(SCRIPT_URL, {
-      method: 'POST',
-      // text/plain keeps this a "simple" request: Apps Script cannot answer CORS preflights.
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload),
-      redirect: 'follow',
-      signal: ctl.signal
-    });
-    if (!res.ok) throw new ApiError('SERVER_ERROR', null, 'HTTP ' + res.status);
-    const text = await res.text();
-    try { return JSON.parse(text); } catch (e) { throw new ApiError('SERVER_ERROR', null, 'Bad JSON'); }
-  } catch (e) {
-    if (e instanceof ApiError) throw e;
-    if (e.name === 'AbortError') throw new ApiError('TIMEOUT');
-    throw new ApiError(navigator.onLine === false ? 'OFFLINE' : 'NETWORK');
-  } finally {
-    clearTimeout(timer);
+async function createService() {
+  const { createService: make } = await import('./backend/service.js');
+  if (DEMO) {
+    const demo = await import('./demo/demo-backend.js');
+    return demo.service;
   }
+  const base = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/`;
+  const [app, auth, firestore, { createFirebaseAdapter }] = await Promise.all([
+    import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js'),
+    import('./backend/firebase-adapter.js')
+  ]);
+  const config = EMULATOR
+    ? { apiKey: 'demo-key', authDomain: 'demo-dsm.firebaseapp.com', projectId: 'demo-dsm', appId: 'demo-app' }
+    : FIREBASE_CONFIG;
+  const adapter = createFirebaseAdapter({ app, auth, firestore }, config, {
+    persist: true,
+    emulator: EMULATOR ? { host: location.hostname } : null
+  });
+  return make(adapter);
 }
 
-let demo = null;
-async function demoCall(payload) {
-  if (!demo) demo = await import('./demo/demo-backend.js');
-  // Simulate a little latency so loading states are visible.
-  await new Promise((r) => setTimeout(r, 250));
-  return demo.handle(payload);
+function service() {
+  if (!servicePromise) {
+    servicePromise = createService().catch((e) => {
+      servicePromise = null;
+      console.error('Could not load the data service:', e);
+      throw new ApiError(navigator.onLine === false ? 'OFFLINE' : 'NETWORK');
+    });
+  }
+  return servicePromise;
+}
+
+function withTimeout(promise) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new ApiError('TIMEOUT')), REQUEST_TIMEOUT); })
+  ]).finally(() => clearTimeout(timer));
 }
 
 /**
- * Calls a backend action. Resolves with `data`; rejects with ApiError
+ * Calls a data action. Resolves with `data`; rejects with ApiError
  * (code VALIDATION carries `fields` = {field: errorCode}).
  */
 export async function api(action, data = {}) {
-  const payload = { action, data, token };
-  let res;
-  try {
-    res = DEMO ? await demoCall(payload) : await remote(payload);
-  } catch (e) {
-    // One automatic retry for reads that failed because of the network.
-    if (READS.has(action) && e instanceof ApiError && (e.code === 'NETWORK' || e.code === 'TIMEOUT')) {
-      res = DEMO ? await demoCall(payload) : await remote(payload);
-    } else {
-      throw e;
-    }
-  }
+  const svc = await service();
+  // Copy in and out so screens never share objects with the data layer.
+  const res = await withTimeout(svc.handle(action, JSON.parse(JSON.stringify(data))));
   if (!res || typeof res !== 'object') throw new ApiError('SERVER_ERROR');
   if (!res.ok) {
     if (res.code === 'SESSION_EXPIRED' || res.code === 'AUTH_REQUIRED') {
@@ -84,8 +87,8 @@ export async function api(action, data = {}) {
     if (res.detail) console.error('Server error:', res.detail);
     throw new ApiError(res.code || 'SERVER_ERROR', res.extra && res.extra.fields, res.detail);
   }
-  return res.data;
+  return res.data === undefined ? res.data : JSON.parse(JSON.stringify(res.data));
 }
 
 export const isDemo = () => DEMO;
-export const demoModule = async () => { if (!demo) demo = await import('./demo/demo-backend.js'); return demo; };
+export const demoModule = () => import('./demo/demo-backend.js');

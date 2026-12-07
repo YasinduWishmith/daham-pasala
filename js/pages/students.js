@@ -6,6 +6,7 @@ import { store } from '../store.js';
 import { go, setQuery, back } from '../router.js';
 import { fmtDate, age, pct, todayIso, num, fmtMonth, monthName } from '../format.js';
 import { handleError, gradeOptions, emptyState, studentAvatar, statusBadge, pctBar, REL, PREFECT_ROLES, STATUSES } from './common.js';
+import { cleanStudent_, validateStudent_ } from '../backend/rules.js';
 
 /* =================================================================== */
 /* List + filters                                                       */
@@ -346,8 +347,8 @@ export async function formPage({ root, params, showBack, setTitle }) {
     e.preventDefault();
     const v = formData(form);
     if (!isNew) v.regNo = s.regNo;
-    const clean = window.cleanStudent_(v);
-    const errs = window.validateStudent_(clean, store.settings);
+    const clean = cleanStudent_(v);
+    const errs = validateStudent_(clean, store.settings);
     if (isNew && !errs.regNo && store.student(clean.regNo)) errs.regNo = 'REGNO_EXISTS';
     if (showErrors(form, errs)) return;
     withBusy(form.querySelector('[type=submit]'), async () => {

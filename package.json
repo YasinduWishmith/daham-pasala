@@ -1,11 +1,18 @@
 {
   "name": "dhamma-school-manager",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Mobile-first Dhamma school management website (GitHub Pages + Google Apps Script + Google Sheets).",
+  "description": "Mobile-first Dhamma school management website (GitHub Pages + Firebase).",
   "type": "module",
   "scripts": {
     "start": "npx --yes serve@14.2.4 -l 5173 .",
-    "test": "node tools/test-backend.mjs && node tools/check-i18n.mjs"
+    "test": "node tools/test-backend.mjs && node tools/check-i18n.mjs",
+    "emulators": "firebase emulators:start --project demo-dsm",
+    "test:firebase": "firebase emulators:exec --project demo-dsm --only auth,firestore \"node tools/test-backend.mjs --firebase\"",
+    "deploy:rules": "firebase deploy --only firestore:rules"
+  },
+  "devDependencies": {
+    "firebase": "^13.4.0",
+    "firebase-tools": "^15.38.1"
   }
 }
