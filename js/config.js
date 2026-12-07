@@ -1,8 +1,9 @@
 // Paste your Firebase web app settings here (README.md → "Setup", step 5).
 // While apiKey is empty the site runs in DEMO MODE: data is stored only in this browser.
 
-// Your web app's Firebase configuration
-const firebaseConfig = {
+// Your web app's Firebase configuration.
+// Keep the name "export const FIREBASE_CONFIG": the app imports it by this name.
+export const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDutlQS-TUAsMHUDsQIyPxNzYWRw_i4W44",
   authDomain: "dahampasalaapp.firebaseapp.com",
   projectId: "dahampasalaapp",
