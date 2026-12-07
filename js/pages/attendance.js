@@ -1,6 +1,8 @@
 import { t, tc } from '../i18n.js';
-import { html, raw, icon, toast, withBusy, setDirty, confirmDialog, skeletonHtml, errorStateHtml, $, $$ } from '../ui.js';
-import { api } from '../api.js';
+import { html, raw, icon, toast, withBusy, setDirty, confirmDialog, skeletonHtml, errorStateHtml, modal, field, formData,
+  summaryBox, showErrors, downloadBlob, $, $$ } from '../ui.js';
+import { api, ApiError } from '../api.js';
+import { loadXlsx } from '../xlsx.js';
 import { store } from '../store.js';
 import { setQuery } from '../router.js';
 import { fmtDate, todayIso, lastWorkingDay, dayCode, fmtMonth, pct, num } from '../format.js';
@@ -193,7 +195,7 @@ export async function reportPage({ root, query, showBack, isCurrent }) {
 
   root.innerHTML = String(html`
     <div class="page-head"><h1>${t('att.reportTitle')}</h1>
-      <button class="icon-btn" type="button" data-csv aria-label="${t('common.downloadCsv')}">${icon('download')}</button></div>
+      <button class="btn outline small" type="button" data-xlsx>${icon('download')}${t('att.download')}</button></div>
     <div data-grades class="mb"></div>
     <div class="row mb">
       <button class="icon-btn" type="button" data-prev aria-label="${t('common.previous')}">${icon('back')}</button>
@@ -257,14 +259,86 @@ export async function reportPage({ root, query, showBack, isCurrent }) {
   $('[data-month]', root).addEventListener('change', (e) => { if (e.target.value) { month = e.target.value; load(); } });
   $('[data-prev]', root).addEventListener('click', () => shift(-1));
   $('[data-next]', root).addEventListener('click', () => { if (month < todayIso().slice(0, 7)) shift(1); });
-  $('[data-csv]', root).addEventListener('click', async () => {
-    if (!rep || !rep.dates.length) return;
-    const { downloadCsv } = await import('../ui.js');
-    downloadCsv([[t('csv.RegNo'), t('csv.FullName'), ...rep.dates, t('att.present'), t('att.absent'), '%']]
-      .concat(rep.rows.map((r) => [r.regNo, r.fullName, ...rep.dates.map((d) => r.marks[d] || ''), r.p, r.a, pct(r.p, r.a) ?? ''])),
-    `attendance-${grade}-${month}.csv`);
-  });
+  $('[data-xlsx]', root).addEventListener('click', () => downloadDialog(grade, month));
   load();
+}
+
+function monthBounds(month) {
+  const [y, m] = month.split('-').map(Number);
+  const last = new Date(y, m, 0).getDate();
+  const to = `${month}-${String(last).padStart(2, '0')}`;
+  return { from: `${month}-01`, to: to > todayIso() ? todayIso() : to };
+}
+
+/** Choose grade(s) and a date range, then download the attendance as an Excel file (one sheet per grade). */
+export function downloadDialog(grade, month) {
+  const b = monthBounds(month || todayIso().slice(0, 7));
+  const s = store.settings;
+  return modal({
+    title: t('att.downloadTitle'),
+    body: html`<form novalidate data-df>${summaryBox()}
+      ${field({ name: 'grade', type: 'select', label: t('common.grade'), value: grade || '', placeholder: t('common.allGrades'),
+        options: s.grades.map((g) => ({ value: g, label: g })) })}
+      <div class="grid-2">
+        ${field({ name: 'from', type: 'date', label: t('att.from'), value: b.from, required: true })}
+        ${field({ name: 'to', type: 'date', label: t('att.to'), value: b.to, required: true })}
+      </div>
+      <div class="chips mb" data-presets>
+        <button type="button" class="chip" data-p="month">${t('att.rangeMonth')}</button>
+        <button type="button" class="chip" data-p="3m">${t('att.range3m')}</button>
+        <button type="button" class="chip" data-p="year">${t('att.rangeYear')}</button>
+      </div>
+      <p class="hint">${t('att.downloadHint')}</p></form>`,
+    foot: html`<button class="btn outline" type="button" data-close>${t('common.cancel')}</button>
+      <button class="btn primary" type="button" data-ok>${icon('download')}${t('att.download')}</button>`,
+    onMount: (m, close) => {
+      const form = $('[data-df]', m);
+      const set = (from, to) => { form.elements.from.value = from; form.elements.to.value = to; };
+      $('[data-presets]', m).addEventListener('click', (e) => {
+        const p = e.target.closest('[data-p]');
+        if (!p) return;
+        const today = todayIso();
+        if (p.dataset.p === 'month') { const x = monthBounds(today.slice(0, 7)); set(x.from, x.to); }
+        if (p.dataset.p === '3m') { const d = new Date(); d.setMonth(d.getMonth() - 2, 1); set(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`, today); }
+        if (p.dataset.p === 'year') set(`${today.slice(0, 4)}-01-01`, today);
+      });
+      $('[data-ok]', m).addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+        const v = formData(form);
+        const errs = {};
+        if (!v.from) errs.from = 'REQUIRED';
+        if (!v.to) errs.to = 'REQUIRED';
+        if (v.from && v.to && v.to < v.from) errs.to = 'END_BEFORE_START';
+        if (Object.keys(errs).length) { showErrors(form, errs); return; }
+        try {
+          const [res, X] = await Promise.all([api('attendanceExport', { grade: v.grade, from: v.from, to: v.to }),
+            loadXlsx().catch(() => { throw new ApiError('NETWORK'); })]);
+          const blocks = res.grades.filter((g) => g.dates.length);
+          if (!blocks.length) { showErrors(form, { from: 'NO_ATTENDANCE_IN_RANGE' }); return; }
+          const wb = X.utils.book_new();
+          const used = {};
+          blocks.forEach((g) => {
+            const head = [t('csv.RegNo'), t('csv.FullName'), ...g.dates, t('att.present'), t('att.absent'), '%'];
+            const rows = g.rows.map((r) => [r.regNo, r.fullName, ...g.dates.map((d) => r.marks[d] || ''), r.p, r.a, pct(r.p, r.a) ?? '']);
+            const ws = X.utils.aoa_to_sheet([head, ...rows]);
+            ws['!cols'] = [{ wch: 10 }, { wch: 28 }, ...g.dates.map(() => ({ wch: 11 })), { wch: 8 }, { wch: 8 }, { wch: 6 }];
+            ws['!freeze'] = { xSplit: 2, ySplit: 1 };
+            let name = g.grade.replace(/[[\]:*?/\\]/g, '').slice(0, 28) || 'Grade';
+            const base = name;
+            let n = 2;
+            while (used[name]) name = base.slice(0, 26) + ' ' + n++;
+            used[name] = true;
+            X.utils.book_append_sheet(wb, ws, name);
+          });
+          const bytes = X.write(wb, { type: 'array', bookType: 'xlsx' });
+          const label = v.grade ? v.grade.replace(/[^\w඀-෿஀-௿ -]+/g, '') : t('common.allGrades');
+          downloadBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+            `attendance ${label} ${res.from} to ${res.to}.xlsx`);
+          toast(t('settings.downloaded'), 'success');
+          close(true);
+        } catch (err) { handleError(err, form); }
+      }));
+    }
+  });
 }
 
 export { raw, num, $$ };

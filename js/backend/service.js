@@ -469,6 +469,49 @@ export function createService({ db, auth }) {
     return { students: changed };
   }
 
+  /**
+   * Year-end promotion: every Active student moves to the next grade in the school's grade list; students in
+   * the last grade become old students (status Graduated). Students in a grade that is no longer in the list
+   * are left as they are. One transaction, so it is all or nothing.
+   */
+  async function promoteAll(c, d) {
+    const date = str_(d.date, 10) || today_();
+    if (!validDate_(date)) failFields_({ date: 'DATE_INVALID' });
+    if (date > today_()) failFields_({ date: 'DATE_FUTURE' });
+    let promoted = 0, graduated = 0, skipped = 0;
+    const changed = [];
+    await db.tx(async (t) => {
+      const settings = settingsOf(await t.get(schoolPath(c.sid)));
+      const T = tables(t, c.sid);
+      const students = await T.load('students');
+      const gh = await T.load('gradeHistory');
+      const grades = settings.grades;
+      promoted = graduated = skipped = 0;
+      changed.length = 0;
+      const now = nowIso_();
+      students.forEach((st) => {
+        if (st.status !== 'Active') return;
+        const i = grades.indexOf(st.grade);
+        if (i < 0) { skipped++; return; }
+        if (i === grades.length - 1) {
+          st.status = 'Graduated';
+          changeGrade(gh, st.regNo, '', date);
+          graduated++;
+        } else {
+          st.grade = grades[i + 1];
+          changeGrade(gh, st.regNo, st.grade, date);
+          promoted++;
+        }
+        st.updatedAt = now;
+        changed.push(st);
+      });
+      if (!changed.length) fail_('NOTHING_TO_PROMOTE');
+      T.save('students', students);
+      T.save('gradeHistory', gh);
+    });
+    return { promoted, graduated, skipped, students: changed };
+  }
+
   async function studentHistory(c, d) {
     const regNo = str_(d.regNo, 20).toUpperCase();
     const s = settingsOf(c.school);
@@ -630,6 +673,70 @@ export function createService({ db, auth }) {
       return { regNo: reg, fullName: regs[reg], marks: m, p, a };
     }).sort((x, y) => x.fullName.localeCompare(y.fullName));
     return { grade, month, dates, rows };
+  }
+
+  /**
+   * Attendance between two dates (inclusive) for one grade or all grades, for the Excel download.
+   * Returns one block per grade: the dates with attendance, and each student's marks and totals.
+   */
+  async function attendanceExport(c, d) {
+    const s = settingsOf(c.school);
+    const from = str_(d.from, 10);
+    const to = str_(d.to, 10);
+    const e = {};
+    if (!from) e.from = 'REQUIRED'; else if (!validDate_(from)) e.from = 'DATE_INVALID';
+    if (!to) e.to = 'REQUIRED'; else if (!validDate_(to)) e.to = 'DATE_INVALID';
+    if (!e.from && !e.to && to < from) e.to = 'END_BEFORE_START';
+    if (!e.from && !e.to && Number(to.slice(0, 4)) - Number(from.slice(0, 4)) > 9) e.to = 'RANGE_TOO_LONG';
+    const grade = str_(d.grade, 41);
+    if (grade && !s.grades.includes(grade)) e.grade = 'GRADE_INVALID';
+    if (hasKeys_(e)) failFields_(e);
+    const grades = grade ? [grade] : s.grades;
+    const years = [];
+    for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) years.push(String(y));
+    const paths = [];
+    grades.forEach((g) => years.forEach((y) => paths.push([g, attPath(c.sid, gradeKey(s, g), y)])));
+    const [docs, students, gh] = await Promise.all([
+      Promise.all(paths.map(([, p]) => db.get(p))), readTable(c.sid, 'students'), readTable(c.sid, 'gradeHistory')
+    ]);
+    const known = {};
+    students.forEach((x) => { known[x.regNo] = x.fullName; });
+    // Who was in a grade during the range (from grade history), so students promoted later are not listed
+    // with empty cells under their new grade.
+    const inGrade = {};
+    const hasHistory = new Set();
+    gh.forEach((h) => {
+      hasHistory.add(h.regNo);
+      if (h.fromDate <= to && (!h.toDate || h.toDate > from)) (inGrade[h.grade] = inGrade[h.grade] || new Set()).add(h.regNo);
+    });
+    const out = grades.map((g) => {
+      const days = {};
+      const names = {};
+      paths.forEach(([pg], i) => {
+        if (pg !== g || !docs[i]) return;
+        Object.assign(names, docs[i].names || {});
+        Object.entries(docs[i].days || {}).forEach(([dt, day]) => { if (dt >= from && dt <= to) days[dt] = day; });
+      });
+      const dates = Object.keys(days).sort();
+      const regs = {};
+      const members = inGrade[g] || new Set();
+      students.forEach((x) => {
+        if (members.has(x.regNo) || (x.grade === g && x.status === 'Active' && !hasHistory.has(x.regNo))) regs[x.regNo] = x.fullName;
+      });
+      dates.forEach((dt) => Object.keys(days[dt]).forEach((r) => { if (!regs[r]) regs[r] = known[r] || names[r] || r; }));
+      const rows = Object.keys(regs).map((reg) => {
+        const m = {};
+        let p = 0, a = 0;
+        dates.forEach((dt) => {
+          const v = days[dt][reg] || '';
+          m[dt] = v;
+          if (v === 'P') p++; else if (v === 'A') a++;
+        });
+        return { regNo: reg, fullName: regs[reg], marks: m, p, a };
+      }).sort((x, y) => x.fullName.localeCompare(y.fullName));
+      return { grade: g, dates, rows };
+    });
+    return { from, to, schoolName: s.schoolName, grades: out };
   }
 
   /* ---------------- Exams ---------------- */
@@ -891,8 +998,8 @@ export function createService({ db, auth }) {
   const PUBLIC = { ping: async () => ({ version: APP_VERSION }), register, login };
   const PRIVATE = {
     load, logout, saveSettings, renameGrade, changePassword, exportXlsx,
-    saveStudent, importStudents, deleteStudent, moveStudents, studentHistory,
-    getAttendance, saveAttendance, deleteAttendance, attendanceReport,
+    saveStudent, importStudents, deleteStudent, moveStudents, promoteAll, studentHistory,
+    getAttendance, saveAttendance, deleteAttendance, attendanceReport, attendanceExport,
     saveExam, deleteExam, getExamMarks, saveExamMarks,
     saveEvent, deleteEvent, getEventMarks, saveEventMarks,
     savePrefect, appointPrefects, deletePrefect

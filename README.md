@@ -5,7 +5,10 @@ A free, mobile-first website for Dhamma schools (දහම් පාසල් / 
 - Register a school (username, password, working days, grades, subjects)
 - Student register with guardian details, filters, CSV export
 - **Bulk import from Excel**: download a template, fill it in, upload it, check the preview, import up to 1000 students at once
-- Attendance per grade per working day, monthly reports
+- **Promote all students at once** at year end (Students → *Promote all*): everyone moves up one grade, the last
+  grade becomes *Old students*; grade history and attendance are kept
+- Attendance per grade per working day, monthly reports, and **attendance download as Excel for any date range**
+  (Attendance report → *Download Excel*, or More → *Download attendance*), one sheet per grade
 - Exams per grade with marks entry, ranks and averages
 - Events (debates, talent shows, meditation, prefect programs…) with participant marks / places; add a whole grade at once
 - Prefect appointments with periods; appoint many students (e.g. a whole grade) to one position at once

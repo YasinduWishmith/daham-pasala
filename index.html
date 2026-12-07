@@ -16,10 +16,14 @@
 </head>
 <body class="no-nav">
   <a class="sr-only" href="#view">Skip to content</a>
+  <aside class="sidebar" id="sidebar" aria-label="Main"></aside>
   <header class="topbar">
     <button class="icon-btn back" id="backBtn" hidden type="button"></button>
+    <span class="brand-mini" id="brandMini" aria-hidden="true"></span>
     <div class="topbar-title" id="topTitle">Dhamma School</div>
+    <div class="topbar-section" id="topSection"></div>
     <button class="lang-btn" id="langBtn" type="button" aria-haspopup="dialog">EN</button>
+    <div class="top-user" id="topUser"></div>
   </header>
   <div class="demo-banner" id="demoBanner" hidden></div>
   <main id="view" tabindex="-1">
@@ -28,7 +32,7 @@
   <nav class="tabbar" id="tabbar" aria-label="Main"></nav>
   <div id="toasts" role="status" aria-live="polite"></div>
   <noscript><p style="padding:16px">Please enable JavaScript to use this website.</p></noscript>
-
+
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

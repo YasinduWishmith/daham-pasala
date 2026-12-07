@@ -1,6 +1,6 @@
 import { route, onRoute, render, go, back, currentRoute } from './router.js';
 import { t, LANGS, getLang, setLang, onLangChange } from './i18n.js';
-import { html, raw, icon, modal, toast, errorStateHtml, loaderHtml, isDirty, confirmDialog, setDirty, esc } from './ui.js';
+import { html, raw, icon, modal, toast, errorStateHtml, loaderHtml, isDirty, confirmDialog, setDirty, esc, initials } from './ui.js';
 import { getToken, setAuthLostHandler, DEMO } from './api.js';
 import { store } from './store.js';
 
@@ -19,6 +19,10 @@ const tabbar = document.getElementById('tabbar');
 const titleEl = document.getElementById('topTitle');
 const backBtn = document.getElementById('backBtn');
 const langBtn = document.getElementById('langBtn');
+const sidebar = document.getElementById('sidebar');
+const topSection = document.getElementById('topSection');
+const topUser = document.getElementById('topUser');
+document.getElementById('brandMini').innerHTML = String(icon('lotus'));
 
 /* ---------------- Routes ---------------- */
 route('/login', auth.loginPage, { public: true });
@@ -62,9 +66,51 @@ function renderTabbar(active) {
       ${tb.id === active ? raw('aria-current="page"') : ''}>${icon(tb.icon)}<span>${t(tb.label)}</span></a>`)}`);
 }
 
+/* Desktop sidebar: grouped navigation, school account at the bottom. */
+const SIDE = [
+  { group: 'nav.groupMain', items: [
+    { tab: 'home', href: '#/', icon: 'home', label: 'nav.dashboard', paths: ['/'] },
+    { tab: 'students', href: '#/students', icon: 'users', label: 'nav.students' },
+    { tab: 'students', href: '#/students/import', icon: 'upload', label: 'import.title', paths: ['/students/import'] }
+  ] },
+  { group: 'nav.groupAcademic', items: [
+    { tab: 'attendance', href: '#/attendance', icon: 'checkSquare', label: 'nav.attendance' },
+    { tab: 'attendance', href: '#/attendance/report', icon: 'chart', label: 'att.reportTitle', paths: ['/attendance/report'] },
+    { tab: 'exams', href: '#/exams', icon: 'book', label: 'nav.exams' },
+    { tab: 'events', href: '#/events', icon: 'star', label: 'nav.events' },
+    { tab: 'prefects', href: '#/prefects', icon: 'award', label: 'nav.prefects' }
+  ] },
+  { group: 'nav.groupAdmin', items: [
+    { tab: 'settings', href: '#/settings', icon: 'settings', label: 'nav.settings' },
+    { tab: 'more', href: '#/more', icon: 'menu', label: 'nav.more' }
+  ] }
+];
+
+function activeSideItem(r) {
+  const all = SIDE.flatMap((g) => g.items);
+  return all.find((x) => x.paths && x.paths.includes(r.pattern)) || all.find((x) => !x.paths && x.tab === r.tab) || null;
+}
+
+function renderSidebar(r) {
+  const cur = activeSideItem(r);
+  const school = store.data ? store.data.school : { name: t('app.name'), username: '' };
+  sidebar.innerHTML = String(html`
+    <div class="brand"><span class="logo">${icon('lotus')}</span>
+      <div class="grow"><div class="name">${school.name}</div><div class="sub">${t('app.console')}</div></div></div>
+    <nav>${SIDE.map((g) => html`<div class="group">${t(g.group)}</div>${g.items.map((x) => html`
+      <a href="${x.href}" class="${x === cur ? 'active' : ''}" ${x === cur ? raw('aria-current="page"') : ''}>${icon(x.icon)}<span>${t(x.label)}</span></a>`)}`)}</nav>
+    <div class="foot"><div class="account"><span class="avatar" aria-hidden="true">${initials(school.name)}</span>
+      <div class="who"><b>${school.name}</b><span>@${school.username}</span></div>
+      <button type="button" data-logout title="${t('auth.logout')}" aria-label="${t('auth.logout')}">${icon('logout')}</button></div></div>`);
+  sidebar.querySelector('[data-logout]').addEventListener('click', () => settings.logout());
+  topSection.innerHTML = String(html`<span class="crumb">${school.name}</span><span class="sep">/</span><span>${cur ? t(cur.label) : ''}</span>`);
+  topUser.innerHTML = String(html`<span class="avatar" aria-hidden="true">${initials(school.name)}</span>
+    <div class="who"><b>${school.name}</b><span>@${school.username}</span></div>`);
+}
+
 function updateLangBtn() {
   const l = LANGS.find((x) => x.code === getLang());
-  langBtn.textContent = l.short;
+  langBtn.innerHTML = String(html`${icon('globe')}<span>${l.short}</span>`);
   langBtn.setAttribute('aria-label', t('lang.choose') + ' (' + l.label + ')');
 }
 
@@ -123,6 +169,7 @@ onRoute(async ({ route: r, params, query }) => {
 
   document.body.classList.toggle('no-nav', !!r.public);
   if (!r.public) renderTabbar(r.tab);
+  if (!r.public && store.data) renderSidebar(r);
   setTitle(r.public ? t('app.name') : (store.data ? store.data.school.name : t('app.name')));
   backBtn.hidden = true;
   view.innerHTML = String(loaderHtml());
@@ -140,7 +187,9 @@ onRoute(async ({ route: r, params, query }) => {
     if (!r.public) await store.ensure();
     if (seq !== renderSeq) return;
     if (!r.public && !ctx._titleSet) setTitle(store.data.school.name);
+    if (!r.public) renderSidebar(r);
     await r.page(ctx);
+    if (seq === renderSeq) fabToHeader();
   } catch (err) {
     if (seq !== renderSeq) return;
     if (err && (err.code === 'SESSION_EXPIRED' || err.code === 'AUTH_REQUIRED')) return;
@@ -149,6 +198,22 @@ onRoute(async ({ route: r, params, query }) => {
     view.querySelector('[data-retry]').addEventListener('click', () => render());
   }
 });
+
+/** On desktop the page's floating "add" button is shown as a primary button in the page header instead. */
+function fabToHeader() {
+  const fab = view.querySelector('.fab');
+  const head = view.querySelector('.page-head');
+  if (!fab || !head || head.querySelector('[data-fabcopy]')) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'btn primary small desktop-only';
+  b.dataset.fabcopy = '';
+  b.innerHTML = fab.innerHTML;
+  b.addEventListener('click', () => fab.click());
+  let actions = head.querySelector('.actions');
+  if (!actions) { actions = document.createElement('div'); actions.className = 'actions'; head.appendChild(actions); }
+  actions.appendChild(b);
+}
 
 function setTitle(text) {
   titleEl.textContent = text;

@@ -1,6 +1,6 @@
 // Service worker: makes the app shell load fast and open even on a weak connection.
 // Network first (so updates appear immediately), cache as fallback. Firebase requests are never cached.
-const CACHE = 'dsm-v4';
+const CACHE = 'dsm-v6';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg',
   'js/app.js', 'js/api.js', 'js/config.js', 'js/format.js', 'js/i18n.js', 'js/router.js', 'js/store.js', 'js/ui.js', 'js/xlsx.js',

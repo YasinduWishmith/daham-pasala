@@ -245,6 +245,55 @@ test('appoint many prefects at once, skipping current holders', async () => {
   assert.equal(v.extra.fields.role, 'REQUIRED');
 });
 
+test('attendance download for a date range', async () => {
+  const all = await ok(call('attendanceExport', { from: `${year}-01-01`, to: today }));
+  assert.deepEqual(all.grades.map((g) => g.grade), ['Grade 1', 'Grade Two', 'Grade 3', 'Grade 4']);
+  const g1 = all.grades[0];
+  assert.deepEqual(g1.dates, [today]);
+  const ds2 = g1.rows.find((r) => r.regNo === 'DS/002');
+  assert.equal(ds2.marks[today], 'A');
+  assert.equal(ds2.a, 1);
+  assert.ok(g1.rows.some((r) => r.regNo === 'IM/001'));
+  const one = await ok(call('attendanceExport', { grade: 'Grade 1', from: `${Number(year) - 1}-01-01`, to: `${Number(year) - 1}-12-31` }));
+  assert.equal(one.grades.length, 1);
+  assert.equal(one.grades[0].dates.length, 0);
+  const bad = await err(call('attendanceExport', { from: today, to: `${year}-01-01` === today ? '2000-01-01' : `${year}-01-01` }), 'VALIDATION');
+  assert.equal(bad.extra.fields.to, 'END_BEFORE_START');
+  const g = await err(call('attendanceExport', { grade: 'Nope', from: '', to: today }), 'VALIDATION');
+  assert.equal(g.extra.fields.grade, 'GRADE_INVALID');
+  assert.equal(g.extra.fields.from, 'REQUIRED');
+});
+
+test('promote all: next grade, last grade becomes old students', async () => {
+  await ok(call('saveStudent', { isNew: true, student: student({ regNo: 'DS/004', fullName: 'Last Grade', grade: 'Grade 4' }) }));
+  await err(call('promoteAll', { date: '2999-01-01' }), 'VALIDATION');
+  const before = (await ok(call('load', {}))).students;
+  const r = await ok(call('promoteAll', { date: today }));
+  assert.equal(r.promoted, 3);
+  assert.equal(r.graduated, 1);
+  const after = (await ok(call('load', {}))).students;
+  const by = (reg) => after.find((s) => s.regNo === reg);
+  assert.equal(by('IM/001').grade, 'Grade Two');
+  assert.equal(by('IM/002').grade, 'Grade Two');
+  assert.equal(by('DS/002').grade, 'Grade 3');
+  assert.equal(by('DS/004').status, 'Graduated');
+  assert.equal(by('DS/004').grade, 'Grade 4');
+  assert.equal(by('DS/003').status, before.find((s) => s.regNo === 'DS/003').status);
+  const h = await ok(call('studentHistory', { regNo: 'DS/004' }));
+  assert.ok(h.gradeHistory.every((x) => x.toDate));
+  const h2 = await ok(call('studentHistory', { regNo: 'IM/001' }));
+  assert.equal(h2.gradeHistory.filter((x) => !x.toDate)[0].grade, 'Grade Two');
+  // An attendance download for dates before the promotion lists students under their old grade only.
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  const yesterday = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+  const ex = await ok(call('attendanceExport', { from: `${Number(year) - 1}-01-01`, to: yesterday }));
+  const regsOf = (g) => ex.grades.find((b) => b.grade === g).rows.map((r) => r.regNo);
+  assert.ok(!regsOf('Grade Two').includes('IM/001'));
+  assert.ok(!regsOf('Grade 4').includes('DS/004'));
+  const now = await ok(call('attendanceExport', { from: today, to: today }));
+  assert.ok(now.grades.find((b) => b.grade === 'Grade Two').rows.some((r) => r.regNo === 'IM/001'));
+});
+
 test('logout', async () => {
   await ok(call('logout', {}));
   await err(call('load', {}), 'SESSION_EXPIRED');

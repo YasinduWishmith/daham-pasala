@@ -99,10 +99,14 @@ export async function listPage({ root, query }) {
   let shown = 60;
 
   root.innerHTML = String(html`
-    <div class="page-head"><h1>${t('students.title')}</h1>
-      <button class="btn outline small" type="button" data-select>${icon('checkSquare')}${t('students.select')}</button>
-      <a class="icon-btn" href="#/students/import" aria-label="${t('import.fromExcel')}" title="${t('import.fromExcel')}">${icon('upload')}</a>
-      <button class="icon-btn" type="button" data-csv aria-label="${t('students.downloadCsv')}" title="${t('students.downloadCsv')}">${icon('download')}</button>
+    <div class="page-head"><div class="titles"><h1>${t('students.title')}</h1>
+        <p class="subtitle desktop-only">${t('students.subtitle')}</p></div>
+      <div class="actions">
+        <button class="btn outline small" type="button" data-select>${icon('checkSquare')}${t('students.select')}</button>
+        <button class="btn outline small desktop-only" type="button" data-promote2>${icon('move')}${t('promote.button')}</button>
+        <a class="icon-btn" href="#/students/import" aria-label="${t('import.fromExcel')}" title="${t('import.fromExcel')}">${icon('upload')}</a>
+        <button class="icon-btn" type="button" data-csv aria-label="${t('students.downloadCsv')}" title="${t('students.downloadCsv')}">${icon('download')}</button>
+      </div>
     </div>
     <div class="searchbar">
       <div class="input-wrap">${icon('search', 'search-ico')}
@@ -115,7 +119,9 @@ export async function listPage({ root, query }) {
     </div>
     <div class="active-filters" data-active></div>
     <div class="row between count-row"><div class="result-count" data-count aria-live="polite"></div>
-      <a class="small import-link" href="#/students/import">${icon('upload')}${t('import.fromExcel')}</a></div>
+      <div class="row mobile-only" style="gap:12px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="btn ghost small" type="button" data-promote>${icon('move')}${t('promote.button')}</button>
+        <a class="small import-link" href="#/students/import">${icon('upload')}${t('import.fromExcel')}</a></div></div>
     <div data-list></div>
     <div class="sticky-actions" data-selbar hidden>
       <button class="btn outline" type="button" data-selall>${t('students.selectAll')}</button>
@@ -148,6 +154,32 @@ export async function listPage({ root, query }) {
       return;
     }
     const items = current.slice(0, shown);
+    const more = current.length > shown ? html`<button class="btn outline block mt" type="button" data-more>${t('common.showMore', { n: current.length - shown })}</button>` : '';
+    if (matchMedia('(min-width: 1024px)').matches) {
+      const allOn = selectMode && current.length && current.every((s) => selected.has(s.regNo));
+      listEl.innerHTML = String(html`<div class="table-wrap"><table class="data">
+        <thead><tr>${selectMode ? html`<th class="sel"><input type="checkbox" data-selall-box aria-label="${t('students.selectAll')}" ${allOn ? raw('checked') : ''}></th>` : ''}
+          <th>${t('students.colStudent')}</th><th>${t('common.grade')}</th><th>${t('students.gender')}</th><th class="num">${t('csv.Age')}</th>
+          <th>${t('csv.GuardianName')}</th><th>${t('csv.GuardianPhone')}</th><th class="num">${t('students.colAttendance')}</th><th>${t('students.status')}</th></tr></thead>
+        <tbody>${items.map((s) => {
+          const a = store.attendanceOf(s.regNo);
+          const p = pct(a.p, a.a);
+          const pref = store.currentPrefect(s.regNo);
+          return html`<tr class="clickable" data-reg="${s.regNo}">
+            ${selectMode ? html`<td class="sel"><input type="checkbox" data-sel="${s.regNo}" ${selected.has(s.regNo) ? raw('checked') : ''} aria-label="${s.fullName}"></td>` : ''}
+            <td><div class="cell-user">${studentAvatar(s)}<div style="min-width:0"><a class="t" href="#/students/${encodeURIComponent(s.regNo)}">${s.fullName}</a><div class="s">${s.regNo}</div></div></div></td>
+            <td>${s.grade}</td>
+            <td>${s.gender ? tc('gender', s.gender) : '–'}</td>
+            <td class="num">${s.birthday ? age(s.birthday) : '–'}</td>
+            <td>${s.guardianName || '–'}</td>
+            <td>${s.guardianPhone ? html`<a href="tel:${s.guardianPhone}" style="font-weight:500">${s.guardianPhone}</a>` : '–'}</td>
+            <td class="num">${p !== null ? html`<div class="pct-cell"><span class="${p < 60 ? 'mark-a' : ''}">${p}%</span>${pctBar(p)}</div>` : '–'}</td>
+            <td><div class="row" style="gap:4px;flex-wrap:nowrap">${s.status === 'Active' ? html`<span class="badge success dot">${tc('status', 'Active')}</span>` : statusBadge(s.status)}${pref ? html`<span class="badge accent">${icon('award')}${tc('role', pref.role)}</span>` : ''}</div></td></tr>`;
+        })}</tbody></table></div>${more}`);
+      const box = listEl.querySelector('[data-selall-box]');
+      if (box) box.addEventListener('change', () => $('[data-selall]', root).click());
+      return;
+    }
     listEl.innerHTML = String(html`<div class="list">${items.map((s) => {
       const a = store.attendanceOf(s.regNo);
       const p = pct(a.p, a.a);
@@ -159,8 +191,7 @@ export async function listPage({ root, query }) {
       return selectMode
         ? html`<label class="list-item" style="cursor:pointer"><input type="checkbox" data-sel="${s.regNo}" ${selected.has(s.regNo) ? raw('checked') : ''} style="width:22px;height:22px;accent-color:var(--primary)">${inner}</label>`
         : html`<a class="list-item" href="#/students/${encodeURIComponent(s.regNo)}">${inner}${icon('chevron', 'chev')}</a>`;
-    })}</div>
-    ${current.length > shown ? html`<button class="btn outline block mt" type="button" data-more>${t('common.showMore', { n: current.length - shown })}</button>` : ''}`);
+    })}</div>${more}`);
   };
 
   const sync = () => { setQuery({ ...f, status: f.status === 'Active' ? '' : f.status, sort: f.sort === 'name' ? '' : f.sort }); shown = 60; draw(); };
@@ -230,7 +261,55 @@ export async function listPage({ root, query }) {
     if (ok) { selected.clear(); selectMode = false; selbar.hidden = true; $('[data-fab]', root).hidden = false; $('[data-select]', root).classList.remove('primary'); draw(); }
   });
 
+  $$('[data-promote], [data-promote2]', root).forEach((b) => b.addEventListener('click', async () => { if (await promoteAllDialog()) draw(); }));
+  // Table on wide screens, list on phones.
+  const mq = matchMedia('(min-width: 1024px)');
+  const onMq = () => { if (root.isConnected && listEl.isConnected) draw(); else mq.removeEventListener('change', onMq); };
+  mq.addEventListener('change', onMq);
+  listEl.addEventListener('click', (e) => {
+    const tr = e.target.closest('tr[data-reg]');
+    if (!tr || e.target.closest('a, input, label')) return;
+    if (selectMode) { const c = tr.querySelector('input[data-sel]'); c.checked = !c.checked; c.dispatchEvent(new Event('change', { bubbles: true })); return; }
+    go(`/students/${encodeURIComponent(tr.dataset.reg)}`);
+  });
+
   draw();
+}
+
+/** Year-end promotion of every active student. Resolves true when saved. */
+export function promoteAllDialog() {
+  const d = store.data;
+  const grades = d.settings.grades;
+  const counts = {};
+  d.students.forEach((s) => { if (s.status === 'Active') counts[s.grade] = (counts[s.grade] || 0) + 1; });
+  const total = grades.reduce((n, g) => n + (counts[g] || 0), 0);
+  const steps = grades.map((g, i) => ({ g, n: counts[g] || 0, to: i === grades.length - 1 ? null : grades[i + 1] })).filter((x) => x.n);
+  return modal({
+    title: t('promote.title'),
+    body: html`<form novalidate data-pf>${summaryBox()}
+      <p>${t('promote.intro')}</p>
+      ${steps.length ? html`<div class="table-wrap mb"><table class="data"><tbody>${steps.map((x) => html`<tr>
+        <td>${x.g}</td><td class="num">${x.n}</td><td>→</td>
+        <td>${x.to ? x.to : html`<b>${t('promote.toOld')}</b>`}</td></tr>`)}</tbody></table></div>`
+        : html`<div class="alert info">${icon('info')}<div>${t('err.NOTHING_TO_PROMOTE')}</div></div>`}
+      ${field({ name: 'date', type: 'date', label: t('students.moveDate'), value: todayIso(), attrs: `max="${todayIso()}"` })}
+      <div class="alert warn">${icon('alert')}<div>${t('promote.warn')}</div></div></form>`,
+    foot: html`<button class="btn outline" type="button" data-close>${t('common.cancel')}</button>
+      <button class="btn primary" type="button" data-ok ${total ? '' : 'disabled'}>${t('promote.ok', { n: total })}</button>`,
+    onMount: (m, close) => {
+      const form = $('[data-pf]', m);
+      $('[data-ok]', m).addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+        const v = formData(form);
+        try {
+          const res = await api('promoteAll', { date: v.date });
+          res.students.forEach((s) => store.upsert('students', 'regNo', s));
+          store.refresh(1000);
+          toast(t('promote.done', { n: res.promoted, g: res.graduated }), 'success');
+          close(true);
+        } catch (err) { handleError(err, form); }
+      }));
+    }
+  });
 }
 
 function openFilters(f) {

@@ -17,6 +17,7 @@ export async function morePage({ root }) {
       <a class="list-item" href="#/prefects">${icon('award')}<div class="main"><div class="title">${t('nav.prefects')}</div><div class="sub">${t('more.prefectsSub')}</div></div>${icon('chevron', 'chev')}</a>
       <a class="list-item" href="#/students/import">${icon('upload')}<div class="main"><div class="title">${t('import.title')}</div><div class="sub">${t('more.importSub')}</div></div>${icon('chevron', 'chev')}</a>
       <a class="list-item" href="#/attendance/report">${icon('chart')}<div class="main"><div class="title">${t('att.reportTitle')}</div></div>${icon('chevron', 'chev')}</a>
+      <button class="list-item" type="button" data-attdl>${icon('download')}<div class="main"><div class="title">${t('att.downloadTitle')}</div><div class="sub">${t('att.download')}</div></div></button>
       <a class="list-item" href="#/settings">${icon('settings')}<div class="main"><div class="title">${t('nav.settings')}</div><div class="sub">${t('more.settingsSub')}</div></div>${icon('chevron', 'chev')}</a>
       <button class="list-item" type="button" data-lang>${icon('globe')}<div class="main"><div class="title">${t('lang.choose')}</div><div class="sub">${lang.label}</div></div>${icon('chevron', 'chev')}</button>
       <button class="list-item" type="button" data-export>${icon('download')}<div class="main"><div class="title">${t('settings.download')}</div><div class="sub">${t('settings.downloadSub')}</div></div></button>
@@ -26,6 +27,7 @@ export async function morePage({ root }) {
   $('[data-lang]', root).addEventListener('click', () => document.getElementById('langBtn').click());
   $('[data-export]', root).addEventListener('click', (e) => exportXlsx(e.currentTarget.querySelector('.title')));
   $('[data-logout]', root).addEventListener('click', logout);
+  $('[data-attdl]', root).addEventListener('click', async () => (await import('./attendance.js')).downloadDialog('', ''));
 }
 
 async function exportXlsx(btn) {
@@ -42,7 +44,7 @@ async function exportXlsx(btn) {
   });
 }
 
-async function logout() {
+export async function logout() {
   if (!(await confirmDialog({ title: t('auth.logout'), message: t('auth.logoutConfirm'), okText: t('auth.logout') }))) return;
   try { await api('logout'); } catch (e) { /* sign out locally anyway */ }
   setToken(null);
